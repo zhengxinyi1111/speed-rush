@@ -101,6 +101,12 @@ body.mensaje #tactil { display: none; }
 #idioma-lista button.activo { background: #ffd23f; color: #000; }
 body[data-modo="juego"] #idioma-btn, body[data-modo="juego"] #idioma-lista { display: none !important; }
 
+/* Cámaras y repetición */
+#camara-btn { display: none; position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); left: calc(50% + 32px); z-index: 9; width: 40px; height: 40px; font-size: 20px; border: 2px solid #fff; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; cursor: pointer; }
+body[data-modo="juego"] #camara-btn { display: block; }
+#repeticion-btn { display: none; position: fixed; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 40; font: inherit; font-size: 17px; font-weight: bold; padding: 10px 18px; border: 2px solid #fff; border-radius: 12px; background: rgba(0,0,0,.75); color: #fff; cursor: pointer; }
+body:not([data-modo="juego"]) #repeticion-btn { display: none !important; }
+
 #info { top: calc(14px + env(safe-area-inset-top, 0px)); }
 #progreso { top: calc(18px + env(safe-area-inset-top, 0px)); }
 
@@ -147,13 +153,13 @@ const DEFECTO = {
 };
 
 const OPCIONES = {
-  coche: ['equilibrado', 'veloz', 'agil', 'estable', 'super', 'hiper', 'berlina', 'electrico'],
-  carroceria: ['#d62828', '#f77f00', '#fcbf49', '#2a9d8f', '#2a6fdb', '#8e44ad', '#f06595', '#eeeeee', '#222222'],
-  ruedaModelo: ['clasica', 'deportiva', 'ancha', 'radios', 'turbina', 'gigantes'],
+  coche: ['equilibrado', 'veloz', 'agil', 'estable', 'super', 'hiper', 'berlina', 'electrico', 'clasico', 'furgoneta', 'todoterreno', 'formula'],
+  carroceria: ['#d62828', '#f77f00', '#fcbf49', '#2a9d8f', '#2a6fdb', '#8e44ad', '#f06595', '#eeeeee', '#222222', '#ffd700', '#00e5ff', '#39ff14', '#ff2d95'],
+  ruedaModelo: ['clasica', 'deportiva', 'ancha', 'radios', 'turbina', 'gigantes', 'disco'],
   ruedaColor: ['#cccccc', '#ffd23f', '#d62828', '#2a6fdb', '#39ff14', '#111111', '#ff8c00', '#00e5ff', '#ff00cc', '#8e44ad', '#ffffff', '#b8860b'],
   turboColor: ['#3399ff', '#ff6a00', '#ff2d55', '#39ff14', '#c77dff', '#ffffff', '#ffd23f', '#00e5ff', '#ff00cc', '#a6ff00'],
-  turboEstilo: ['llama', 'doble', 'estela', 'rayos', 'cometa', 'chispas'],
-  aleron: ['ninguno', 'pequeno', 'grande'],
+  turboEstilo: ['llama', 'doble', 'estela', 'rayos', 'cometa', 'chispas', 'arcoiris'],
+  aleron: ['ninguno', 'pequeno', 'grande', 'doble', 'torre'],
 };
 
 const ETIQUETAS = {
@@ -163,15 +169,20 @@ const ETIQUETAS = {
   llama: 'Llama', doble: 'Doble', estela: 'Estela',
   ninguno: 'Sin alerón', pequeno: 'Pequeño', grande: 'Grande',
   radios: 'Radios', turbina: 'Turbina', gigantes: 'Gigantes',
-  rayos: 'Rayos', cometa: 'Cometa', chispas: 'Chispas',
+  rayos: 'Rayos', cometa: 'Cometa', chispas: 'Chispas', arcoiris: 'Arcoíris',
+  clasico: 'Clásico', furgoneta: 'Furgoneta', todoterreno: 'Todoterreno', formula: 'Fórmula',
+  disco: 'Discos', doble: 'Doble', torre: 'Torre',
 };
 
 // Lo que cuestan en monedas las piezas que no son gratis (lo que no aparece aquí es gratis).
 const PRECIOS = {
-  ruedaModelo: { radios: 150, turbina: 200, gigantes: 250 },
+  coche: { clasico: 180, furgoneta: 120, todoterreno: 250, formula: 500 },
+  carroceria: { '#ffd700': 80, '#00e5ff': 50, '#39ff14': 50, '#ff2d95': 50 },
+  aleron: { doble: 120, torre: 200 },
+  ruedaModelo: { radios: 150, turbina: 200, gigantes: 250, disco: 90 },
   ruedaColor: { '#ff8c00': 40, '#00e5ff': 40, '#ff00cc': 40, '#8e44ad': 40, '#ffffff': 40, '#b8860b': 60 },
   turboColor: { '#ffd23f': 40, '#00e5ff': 40, '#ff00cc': 50, '#a6ff00': 50 },
-  turboEstilo: { rayos: 120, cometa: 160, chispas: 200 },
+  turboEstilo: { rayos: 120, cometa: 160, chispas: 200, arcoiris: 250 },
 };
 
 // Los modelos de coche. "mod" multiplica la velocidad máxima (vel), la aceleración (acel), el giro y el agarre (grip).
@@ -184,6 +195,10 @@ const COCHES = {
   super: { desc: 'Bajo y potente: rápido y con buena aceleración, pero exige manejarlo bien.', mod: { vel: 1.08, acel: 1.05, giro: 0.95, grip: 0.9 }, pts: [4, 4, 3, 3] },
   hiper: { desc: 'El más extremo: velocidad brutal, pero casi no agarra. Solo para expertos.', mod: { vel: 1.18, acel: 1.15, giro: 0.85, grip: 0.75 }, pts: [5, 4, 2, 1] },
   berlina: { desc: 'Cómodo y seguro: agarra bien, aunque no es de los más rápidos.', mod: { vel: 0.98, acel: 0.95, giro: 1, grip: 1.2 }, pts: [3, 3, 3, 4] },
+  clasico: { desc: 'Un coche de los de antes: bonito, ágil y con mucho encanto.', mod: { vel: 1.03, acel: 1.1, giro: 1.1, grip: 0.95 }, pts: [3, 4, 4, 3] },
+  furgoneta: { desc: 'Grande y pesada, pero se agarra al suelo como nadie. Lenta de arrancar.', mod: { vel: 0.9, acel: 0.85, giro: 0.9, grip: 1.3 }, pts: [2, 2, 2, 5] },
+  todoterreno: { desc: 'Alto y robusto: casi no patina en la nieve, la lluvia o el barro.', mod: { vel: 0.95, acel: 1, giro: 1, grip: 1.4 }, pts: [3, 3, 3, 5] },
+  formula: { desc: 'Coche de carreras puro: el más rápido y ágil, pero muy sensible al volante.', mod: { vel: 1.15, acel: 1.2, giro: 1.1, grip: 1.0 }, pts: [5, 5, 4, 3] },
   electrico: { desc: 'Silencioso y con una aceleración de vértigo, aunque llega a menos velocidad.', mod: { vel: 0.97, acel: 1.4, giro: 1.05, grip: 1.1 }, pts: [3, 5, 4, 4] },
 };
 
@@ -240,6 +255,15 @@ function crearRueda(modelo, colorLlanta) {
       g.add(pivote);
     }
   }
+  if (modelo === 'disco') { // tapacubos plano de color a cada lado
+    for (const lado of [-1, 1]) {
+      const d = new THREE.CylinderGeometry(radio * 0.95, radio * 0.95, 0.04, 16);
+      d.rotateZ(Math.PI / 2);
+      const m = new THREE.Mesh(d, mat_m(colorLlanta));
+      m.position.x = lado * (ancho / 2 + 0.03);
+      g.add(m);
+    }
+  }
   if (modelo === 'gigantes') { // tacos de neumático todoterreno
     for (let i = 0; i < 10; i++) {
       const taco = caja_m(ancho * 0.9, 0.12, 0.16, 0x111111, 0, radio + 0.03, 0);
@@ -288,6 +312,12 @@ function crearTurbo(color, estilo) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 4), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6 }));
     b.position.z = 2;
     g.add(b);
+  } else if (estilo === 'arcoiris') { // tres franjas de colores
+    [0xff2d55, 0xffd23f, 0x39ff14].forEach((col, i) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 3.4), new THREE.MeshBasicMaterial({ color: col }));
+      b.position.set(0, (1 - i) * 0.22, 1.7);
+      g.add(b);
+    });
   } else cono(0, 0.3, 1.6);
   g.visible = false;
   return g;
@@ -295,6 +325,16 @@ function crearTurbo(color, estilo) {
 
 function crearAleron(tipo, color, z = 1.8) {
   const g = new THREE.Group();
+  if (tipo === 'doble') { // dos planos, uno sobre otro
+    for (const x of [-0.6, 0.6]) g.add(caja_m(0.1, 0.7, 0.1, 0x222222, x, 1.3, z));
+    g.add(caja_m(2, 0.07, 0.6, color, 0, 1.2, z), caja_m(2, 0.07, 0.6, color, 0, 1.6, z + 0.15));
+    return g;
+  }
+  if (tipo === 'torre') { // alerón altísimo
+    for (const x of [-0.7, 0.7]) g.add(caja_m(0.12, 1.4, 0.12, 0x222222, x, 1.6, z));
+    g.add(caja_m(2.2, 0.1, 0.9, color, 0, 2.35, z));
+    return g;
+  }
   if (tipo !== 'pequeno' && tipo !== 'grande') return g;
   const grande = tipo === 'grande';
   const h = grande ? 0.75 : 0.35;
@@ -312,14 +352,19 @@ const MEDIDAS_COCHE = {
   super: { c: [2.1, 0.55, 4.6], cab: [1.6, 0.45, 1.5, 0.5], ruedas: [1.05, 1.55], atras: 2.0, morro: true },
   hiper: { c: [2.2, 0.5, 4.7], cab: [1.5, 0.4, 1.4, 0.7], ruedas: [1.1, 1.6], atras: 2.1, morro: true, ala: true },
   berlina: { c: [2, 0.75, 4.8], cab: [1.8, 0.7, 2.8, 0], ruedas: [1, 1.7], atras: 2.2 },
+  clasico: { c: [2, 0.6, 4], cab: [1.5, 0.7, 1.6, 0.2], ruedas: [1, 1.3], atras: 1.8 },
+  furgoneta: { c: [2.1, 1.4, 4.6], cab: [2, 0.55, 0.3, -2.2], ruedas: [1.05, 1.5], atras: 2.3 },
+  todoterreno: { c: [2.3, 1, 4.4], cab: [1.9, 0.7, 2.1, -0.1], ruedas: [1.3, 1.45], atras: 1.9, alza: 0.3 },
+  formula: { c: [1.2, 0.4, 4.6], cab: [0.7, 0.35, 0.9, 0.3], ruedas: [1.4, 1.6], atras: 2.2, morro: true, ala: true },
   electrico: { c: [2, 0.65, 4.4], cab: [1.75, 0.55, 2.6, 0.1], ruedas: [1.02, 1.55], atras: 2.0, luz: true },
 };
 
 function crearModeloCoche(p = DEFECTO) {
   const F = MEDIDAS_COCHE[p.coche] || MEDIDAS_COCHE.equilibrado;
   const g = new THREE.Group();
-  g.add(caja_m(F.c[0], F.c[1], F.c[2], p.carroceria, 0, 0.35 + F.c[1] / 2, 0));
-  g.add(caja_m(F.cab[0], F.cab[1], F.cab[2], 0x9ad7ff, 0, 0.7 + F.c[1] / 2 + F.cab[1] / 2 - 0.2, F.cab[3]));
+  const alza = F.alza || 0; // el todoterreno va subido
+  g.add(caja_m(F.c[0], F.c[1], F.c[2], p.carroceria, 0, 0.35 + alza + F.c[1] / 2, 0));
+  g.add(caja_m(F.cab[0], F.cab[1], F.cab[2], 0x9ad7ff, 0, 0.7 + alza + F.c[1] / 2 + F.cab[1] / 2 - 0.2, F.cab[3]));
   if (F.morro) g.add(caja_m(1.5, 0.2, 1.1, p.carroceria, 0, 0.5, -F.c[2] / 2 - 0.3)); // punta delantera del coche veloz
   const x = F.ruedas[0] + (p.ruedaModelo === 'ancha' ? 0.05 : p.ruedaModelo === 'gigantes' ? 0.15 : 0);
   const yRueda = p.ruedaModelo === 'gigantes' ? 0.62 : 0.4; // las ruedas grandes se apoyan en el suelo igualmente
@@ -395,6 +440,7 @@ class Coche {
     this.modelo = crearModeloCoche(pers);
     this.grip = grip;      // más alto = más agarre (la nieve usará un valor bajo)
     this.aj = { ...AJUSTES }; // ajustes propios (los circuitos los cambian)
+    this.tipo = (pers && pers.coche) || 'equilibrado'; // para el sonido del motor
     this.mod = (COCHES[pers && pers.coche] || COCHES.equilibrado).mod; // lo que cambia el modelo de coche elegido (más rápido, más ágil...)
     this.carretera = null; // si hay carretera con curvas, el coche se dibuja sobre ella
     this.centrar = false;  // true en autopista: el coche se endereza solo
@@ -1449,12 +1495,37 @@ const FILAS_IDIOMA = [
 ["Bajo y potente: rápido y con buena aceleración, pero exige manejarlo bien.", "Low and powerful: fast with good acceleration, but it demands good driving.", "低趴而强劲:速度快、加速好,但需要熟练操控。", "Baix i potent: ràpid i amb bona acceleració, però exigeix saber-lo conduir."],
 ["El más extremo: velocidad brutal, pero casi no agarra. Solo para expertos.", "The most extreme: brutal speed, but almost no grip. Experts only.", "最极端:速度惊人,但几乎没有抓地力。仅限高手。", "El més extrem: velocitat bestial, però gairebé no s'agafa. Només per a experts."],
 ["Cómodo y seguro: agarra bien, aunque no es de los más rápidos.", "Comfortable and safe: good grip, though not among the fastest.", "舒适安全:抓地力好,但不是最快的。", "Còmode i segur: s'agafa bé, tot i que no és dels més ràpids."],
-["Silencioso y con una aceleración de vértigo, aunque llega a menos velocidad.", "Silent with dizzying acceleration, though its top speed is lower.", "安静且加速惊人,但最高速度较低。", "Silenciós i amb una acceleració vertiginosa, tot i que arriba a menys velocitat."]
+["Silencioso y con una aceleración de vértigo, aunque llega a menos velocidad.", "Silent with dizzying acceleration, though its top speed is lower.", "安静且加速惊人,但最高速度较低。", "Silenciós i amb una acceleració vertiginosa, tot i que arriba a menys velocitat."],
+["Niebla", "Fog", "浓雾", "Boira"],
+["Atardecer", "Sunset", "黄昏", "Posta de sol"],
+["Ventisca", "Blizzard", "暴风雪", "Ventada de neu"],
+["Túneles", "Tunnels", "隧道", "Túnels"],
+["Clásico", "Classic", "经典车", "Clàssic"],
+["Furgoneta", "Van", "厢式货车", "Furgoneta"],
+["Todoterreno", "Off-roader", "越野车", "Tot terreny"],
+["Fórmula", "Formula", "方程式赛车", "Fórmula"],
+["Discos", "Disc wheels", "圆盘轮", "Discs"],
+["Torre", "Tower", "高塔", "Torre"],
+["Arcoíris", "Rainbow", "彩虹", "Arc de Sant Martí"],
+["Rápida", "Fast", "快节奏", "Ràpida"],
+["Techno", "Techno", "电子舞曲", "Techno"],
+["Tranquila", "Chill", "轻松", "Tranquil·la"],
+["Épica", "Epic", "史诗", "Èpica"],
+["Un coche de los de antes: bonito, ágil y con mucho encanto.", "An old-school car: pretty, agile and full of charm.", "老式汽车:漂亮、灵活、魅力十足。", "Un cotxe dels d'abans: bonic, àgil i ple d'encant."],
+["Grande y pesada, pero se agarra al suelo como nadie. Lenta de arrancar.", "Big and heavy, but it grips the road like no other. Slow to get going.", "又大又重,但抓地力无人能比。起步很慢。", "Gran i pesada, però s'agafa a terra com ningú. Lenta d'arrencar."],
+["Alto y robusto: casi no patina en la nieve, la lluvia o el barro.", "Tall and sturdy: it barely slips on snow, rain or mud.", "高大结实:在雪地、雨天和泥地上几乎不打滑。", "Alt i robust: gairebé no patina amb la neu, la pluja o el fang."],
+["Coche de carreras puro: el más rápido y ágil, pero muy sensible al volante.", "A pure racing car: the fastest and most agile, but very sensitive to steering.", "纯粹的赛车:最快最灵活,但对方向盘非常敏感。", "Cotxe de curses pur: el més ràpid i àgil, però molt sensible al volant."],
+["🎬 Ver repetición", "🎬 Watch replay", "🎬 观看回放", "🎬 Veure la repetició"],
+["⏹ Salir de la repetición", "⏹ Exit replay", "⏹ 退出回放", "⏹ Sortir de la repetició"],
+["Cámara", "Camera", "镜头", "Càmera"],
+["Trasera", "Rear", "后方", "Posterior"],
+["Capó", "Hood", "车头", "Capó"],
+["Aérea", "Aerial", "空中", "Aèria"]
 ];
 
 // Palabras sueltas que se traducen aunque estén dentro de otra frase (nombres de circuitos, etc.)
 const NOMBRES_IDIOMA = ['Ruta del desierto', 'Paso de montaña', 'Ruta nevada', 'Ruta urbana', 'Ruta nocturna', 'Ruta de tormenta', 'Ruta lluviosa', 'Ruta de fuego',
-  'Lago helado', 'Desierto', 'Montaña', 'Nieve', 'Autopista', 'Dunas', 'Sierra', 'Urbano', 'Noche', 'Tormenta', 'Lluvia', 'Fuego',
+  'Lago helado', 'Desierto', 'Montaña', 'Nieve', 'Autopista', 'Dunas', 'Sierra', 'Urbano', 'Noche', 'Tormenta', 'Lluvia', 'Fuego', 'Niebla', 'Atardecer', 'Ventisca', 'Túneles',
   'Fácil', 'Medio', 'Difícil', 'Experto', '(punta a punta)', '(anfitrión)', '✔ listo'];
 
 let idiomaActual = 'es';
@@ -1565,6 +1636,72 @@ function crearSelectorIdioma(alCambiar) {
   document.body.appendChild(lista);
 }
 
+// ===== js/ui/camaras.js =====
+// Cámaras: trasera, desde el capó y aérea. Se cambia con la tecla C o con el botón 📷.
+// También guarda el botón de "repetición" que sale al terminar una carrera.
+
+const CAMARAS = ['Trasera', 'Capó', 'Aérea'];
+let actual = 0;
+const camaraActual = () => actual;
+let alCambiarCamara = () => {};
+let alRepeticion = null;
+
+function siguienteCamara() {
+  actual = (actual + 1) % CAMARAS.length;
+  alCambiarCamara(actual);
+  return actual;
+}
+
+// Coloca la cámara según la vista elegida. "modelo" es el coche 3D del jugador (posición real, con curvas).
+function colocarCamara(cam, modelo, vf, dt, modo = actual) {
+  const cx = modelo.position.x, cz = modelo.position.z, yaw = modelo.rotation.y;
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  modelo.visible = modo !== 1; // desde el capó no se ve el propio coche
+  const suave = 1 - Math.exp(-6 * dt);
+  let fov = 62 + Math.min(1, Math.max(0, vf) / 62) * 14;
+  if (modo === 1) {
+    cam.position.set(cx + fx * 0.4, 1.25, cz + fz * 0.4);
+    cam.lookAt(cx + fx * 14, 1.1, cz + fz * 14);
+    fov += 6;
+  } else if (modo === 2) {
+    cam.position.lerp({ x: cx - fx * 7, y: 17, z: cz - fz * 7 }, suave);
+    cam.lookAt(cx + fx * 4, 0, cz + fz * 4);
+    fov = 58;
+  } else {
+    cam.position.lerp({ x: cx - fx * 9, y: 4.5, z: cz - fz * 9 }, suave);
+    cam.lookAt(cx + fx * 12, 1.2, cz + fz * 12);
+  }
+  cam.fov += (fov - cam.fov) * (1 - Math.exp(-4 * dt));
+  cam.updateProjectionMatrix();
+}
+
+// Botón de cámara (solo se ve en carrera) y botón de repetición
+function iniciarCamaras() {
+  const b = document.createElement('button');
+  b.id = 'camara-btn';
+  const pintar = () => { b.textContent = '📷'; b.title = T('Cámara') + ': ' + T(CAMARAS[actual]) + ' (C)'; };
+  pintar();
+  b.onclick = e => { siguienteCamara(); if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur(); };
+  alCambiarCamara = pintar;
+  document.body.appendChild(b);
+  const r = document.createElement('button');
+  r.id = 'repeticion-btn';
+  r.onclick = () => { if (alRepeticion) alRepeticion(); };
+  document.body.appendChild(r);
+  addEventListener('keydown', e => {
+    if (e.code === 'KeyC' && !e.repeat && e.target && e.target.tagName !== 'INPUT' && document.body.dataset.modo === 'juego') siguienteCamara();
+  });
+}
+
+// La carrera dice qué hacer al pulsar el botón y con qué texto (o null para esconderlo)
+function ponerBotonRepeticion(texto, accion) {
+  alRepeticion = accion;
+  const r = typeof document !== 'undefined' && document.getElementById('repeticion-btn');
+  if (!r) return;
+  r.textContent = texto ? T(texto) : '';
+  r.style.display = texto ? 'block' : 'none';
+}
+
 // ===== js/ui/sonido.js =====
 // Sonido: efectos y música. Todo se genera con código (Web Audio), sin archivos de audio.
 // La música puede ser: la del juego (generada), una canción subida desde tu ordenador
@@ -1587,6 +1724,31 @@ function enlaceAReproductor(texto) {
   return null;
 }
 
+// Cómo suena el motor de cada coche: tipo de onda, tono base y rango, mezcla grave, brillo y volumen
+const SONIDO_MOTOR = {
+  equilibrado: { t1: 'sawtooth', t2: 'square', base: 45, rango: 150, sub: 0.5, filtro: 400, brillo: 1400, vol: 1 },
+  veloz: { t1: 'sawtooth', t2: 'sawtooth', base: 55, rango: 190, sub: 0.5, filtro: 600, brillo: 2000, vol: 1.05 },
+  agil: { t1: 'square', t2: 'sawtooth', base: 62, rango: 170, sub: 0.75, filtro: 500, brillo: 1500, vol: 0.9 },
+  estable: { t1: 'sawtooth', t2: 'square', base: 38, rango: 130, sub: 0.5, filtro: 300, brillo: 1100, vol: 1 },
+  super: { t1: 'sawtooth', t2: 'sawtooth', base: 50, rango: 215, sub: 0.5, filtro: 700, brillo: 2300, vol: 1.1 },
+  hiper: { t1: 'sawtooth', t2: 'square', base: 58, rango: 240, sub: 0.5, filtro: 900, brillo: 2800, vol: 1.15 },
+  berlina: { t1: 'triangle', t2: 'square', base: 40, rango: 120, sub: 0.5, filtro: 300, brillo: 900, vol: 0.85 },
+  electrico: { t1: 'sine', t2: 'triangle', base: 90, rango: 400, sub: 1.5, filtro: 1500, brillo: 2500, vol: 0.7 },
+  clasico: { t1: 'square', t2: 'square', base: 36, rango: 125, sub: 0.5, filtro: 350, brillo: 1000, vol: 1 },
+  furgoneta: { t1: 'sawtooth', t2: 'square', base: 30, rango: 95, sub: 0.5, filtro: 250, brillo: 800, vol: 1.2 },
+  todoterreno: { t1: 'sawtooth', t2: 'square', base: 33, rango: 110, sub: 0.5, filtro: 300, brillo: 1000, vol: 1.2 },
+  formula: { t1: 'sawtooth', t2: 'sawtooth', base: 72, rango: 340, sub: 0.5, filtro: 1000, brillo: 3200, vol: 1.1 },
+};
+
+// Canciones del juego (se generan con código): cada una con su ritmo y sus notas
+const CANCIONES = [
+  { nombre: 'Rápida', bpm: 132, bajo: [110, 110, 165, 110, 131, 131, 196, 131, 98, 98, 147, 98, 123, 123, 185, 123], lead: [440, 0, 523, 0, 659, 0, 523, 0, 392, 0, 494, 0, 587, 0, 494, 0], tb: 'sawtooth', tl: 'triangle', bombo: 4, hihat: true },
+  { nombre: 'Techno', bpm: 140, bajo: [98, 98, 0, 98, 98, 0, 98, 117, 87, 87, 0, 87, 87, 0, 87, 104], lead: [392, 0, 392, 466, 0, 587, 0, 466, 349, 0, 349, 415, 0, 523, 0, 415], tb: 'square', tl: 'sawtooth', bombo: 4, hihat: true },
+  { nombre: 'Tranquila', bpm: 96, bajo: [110, 0, 0, 0, 110, 0, 0, 0, 131, 0, 0, 0, 98, 0, 0, 0], lead: [440, 0, 0, 523, 0, 0, 659, 0, 0, 587, 0, 0, 523, 0, 0, 0], tb: 'sine', tl: 'triangle', bombo: 8, hihat: false },
+  { nombre: 'Épica', bpm: 110, bajo: [82, 82, 82, 82, 98, 98, 98, 98, 110, 110, 110, 110, 98, 98, 87, 87], lead: [330, 0, 0, 392, 0, 0, 494, 0, 587, 0, 0, 494, 0, 392, 0, 0], tb: 'sawtooth', tl: 'square', bombo: 4, hihat: false },
+];
+const NOMBRES_CANCIONES = CANCIONES.map(c => c.nombre);
+
 class Sonido {
   constructor() {
     this.ctx = null;
@@ -1596,7 +1758,7 @@ class Sonido {
     try {
       const g = JSON.parse(localStorage.getItem(CLAVE_SONIDO) || '{}');
       this.silencio = !!g.silencio;
-      if (g.musica && ['juego', 'ninguna'].includes(g.musica.tipo)) this.musica = g.musica;
+      if (g.musica && ['juego', 'ninguna'].includes(g.musica.tipo)) this.musica = { tipo: g.musica.tipo, tema: Math.max(0, Math.min(CANCIONES.length - 1, Math.floor(Number(g.musica.tema) || 0))) };
       if (g.musica && g.musica.tipo === 'enlace' && enlaceAReproductor(g.musica.valor)) this.musica = g.musica;
     } catch (e) { /* sin almacenamiento: se usan los valores por defecto */ }
   }
@@ -1700,7 +1862,7 @@ class Sonido {
 
   // ---------- Motor ----------
   // nivel: de 0 (parado) a 1 (velocidad máxima). Se llama en cada fotograma.
-  motor(nivel, acelerando) {
+  motor(nivel, acelerando, coche = 'equilibrado') {
     if (!this.ctx) return;
     if (!this.m) {
       const c = this.ctx, o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
@@ -1712,11 +1874,14 @@ class Sonido {
       this.m = { o1, o2, f, g };
     }
     const t = this.ctx.currentTime, v = Math.max(0, Math.min(1, nivel)), M = this.m;
-    const hz = 45 + v * 150 + (acelerando ? 12 : 0);
+    const P = SONIDO_MOTOR[coche] || SONIDO_MOTOR.equilibrado; // cada coche suena distinto
+    if (M.o1.type !== P.t1) M.o1.type = P.t1;
+    if (M.o2.type !== P.t2) M.o2.type = P.t2;
+    const hz = P.base + v * P.rango + (acelerando ? 12 : 0);
     M.o1.frequency.setTargetAtTime(hz, t, 0.08);
-    M.o2.frequency.setTargetAtTime(hz * 0.5, t, 0.08);
-    M.f.frequency.setTargetAtTime(400 + v * 1400, t, 0.1);
-    M.g.gain.setTargetAtTime(0.04 + v * 0.05 + (acelerando ? 0.03 : 0), t, 0.1);
+    M.o2.frequency.setTargetAtTime(hz * P.sub, t, 0.08);
+    M.f.frequency.setTargetAtTime(P.filtro + v * P.brillo, t, 0.1);
+    M.g.gain.setTargetAtTime((0.04 + v * 0.05 + (acelerando ? 0.03 : 0)) * P.vol, t, 0.1);
   }
 
   motorParar() {
@@ -1786,9 +1951,8 @@ class Sonido {
   // Música del juego: una melodía en bucle, generada con código
   iniciarGenerada() {
     const c = this.ctx;
-    const bajo = [110, 110, 165, 110, 131, 131, 196, 131, 98, 98, 147, 98, 123, 123, 185, 123];
-    const lead = [440, 0, 523, 0, 659, 0, 523, 0, 392, 0, 494, 0, 587, 0, 494, 0];
-    const dur = 60 / 132 / 2; // corcheas a 132 pulsos por minuto
+    const S = CANCIONES[this.musica.tema] || CANCIONES[0], bajo = S.bajo, lead = S.lead;
+    const dur = 60 / S.bpm / 2; // corcheas
     let paso = 0, sig = c.currentTime + 0.1;
     const nota = (f, t, d, tipo, vol) => {
       const o = c.createOscillator(), g = c.createGain();
@@ -1801,10 +1965,10 @@ class Sonido {
     this.timer = setInterval(() => {
       while (sig < c.currentTime + 0.4) { // programa las siguientes notas un poco antes de que suenen
         const i = paso % 16, compas = Math.floor(paso / 16) % 4;
-        nota(bajo[i] * (compas === 3 ? 1.122 : 1), sig, dur * 0.9, 'sawtooth', 0.14);
-        if (lead[i]) nota(lead[i] * (compas % 2 ? 1.122 : 1), sig, dur * 1.6, 'triangle', 0.1);
-        if (i % 4 === 0) this.bombo(sig);
-        if (i % 2 === 1) this.hihat(sig);
+        if (bajo[i]) nota(bajo[i] * (compas === 3 ? 1.122 : 1), sig, dur * (S.tb === 'sine' ? 3.5 : 0.9), S.tb, S.tb === 'sine' ? 0.22 : 0.14);
+        if (lead[i]) nota(lead[i] * (compas % 2 ? 1.122 : 1), sig, dur * 1.6, S.tl, 0.1);
+        if (i % S.bombo === 0) this.bombo(sig);
+        if (S.hihat && i % 2 === 1) this.hihat(sig);
         sig += dur; paso++;
       }
     }, 100);
@@ -2231,6 +2395,32 @@ class Pista {
     for (const lado of [-1, 1]) escena.add(this.valla(lado, 0xb8bcc4));
     this.cps.forEach((i, k) => escena.add(this.arco(i, k === 0 || (!this.cerrado && k === 5) ? 0xd62828 : 0x2fb8e8)));
 
+    // Túneles: techo semitransparente (para verte desde la cámara aérea) y dos muros, con un marco en cada boca
+    for (const t of cfg.tuneles || []) {
+      const a = Math.floor(t.desde * this.n), b = Math.floor(t.hasta * this.n);
+      const hormigon = new THREE.MeshLambertMaterial({ color: 0x8a8d93 });
+      const techo = new THREE.MeshLambertMaterial({ color: 0x555a60, transparent: true, opacity: 0.45 });
+      for (let i = a; i < b; i += 3) {
+        const g = new THREE.Group(), largo = this.largo / this.n * 3 + 0.4, ancho = h * 2 + 2.6;
+        const t1 = new THREE.Mesh(new THREE.BoxGeometry(ancho, 0.6, largo), techo);
+        t1.position.y = 7.5;
+        g.add(t1);
+        for (const lado of [-1, 1]) {
+          const muro = new THREE.Mesh(new THREE.BoxGeometry(0.8, 7.5, largo), hormigon);
+          muro.position.set(lado * (h + 1.3), 3.75, 0);
+          g.add(muro);
+        }
+        if (i === a || i + 3 >= b) { // boca del túnel
+          const marco = new THREE.Mesh(new THREE.BoxGeometry(ancho + 1, 1.2, 1), new THREE.MeshLambertMaterial({ color: 0xffd23f }));
+          marco.position.y = 7.2;
+          g.add(marco);
+        }
+        g.position.set(this.px[i], 0, this.pz[i]);
+        g.rotation.y = this.yaw(i);
+        escena.add(g);
+      }
+    }
+
     // Obstáculos (con semilla). Las colisiones usan círculos: x, z y radio r
     const R = generador(cfg.semilla);
     for (let k = 0; k < cfg.obstaculos; k++) {
@@ -2344,6 +2534,28 @@ CIRCUITOS.push(
     roca: { color: 0xe2501a, emissive: 0xaa2a00 },
     barrancos: [{ desde: 0.3, hasta: 0.42, lado: 1 }, { desde: 0.8, hasta: 0.9, lado: -1 }],
     puntos: variante(LAGO.puntos, { grados: 180, espejo: true }),
+  }),
+  nuevo(106, 'Niebla', {
+    tema: 'montana', grip: 6.5, cielo: 0xb9c2c9, suelo: 0x5d7358, asfalto: 0x35373b, semilla: 132, obstaculos: 18, niebla: [10, 95],
+    luz: { cielo: 0xe6ebef, suelo: 0x667766, intensidad: 0.95, sol: 0.7, solColor: 0xdddddd },
+    barrancos: [{ desde: 0.35, hasta: 0.46, lado: 1 }],
+    puntos: variante(DUNAS.puntos, { grados: 45, espejo: true }),
+  }),
+  nuevo(107, 'Atardecer', {
+    tema: 'desierto', grip: 8, cielo: 0xff9a5c, suelo: 0xc98b4e, asfalto: 0x3a2f2a, semilla: 143, obstaculos: 16, niebla: [90, 300],
+    luz: { cielo: 0xffc08a, suelo: 0x5a3a20, intensidad: 0.85, sol: 1.1, solColor: 0xffb070 },
+    barrancos: [{ desde: 0.1, hasta: 0.2, lado: -1 }, { desde: 0.55, hasta: 0.66, lado: 1 }],
+    puntos: variante(SIERRA.puntos, { grados: 180, espejo: true }),
+  }),
+  nuevo(108, 'Ventisca', {
+    tema: 'nieve', grip: 2.8, cielo: 0xe3ebf2, suelo: 0xf2f6fa, asfalto: 0x555a63, semilla: 154, obstaculos: 18, nieve: true, niebla: [20, 120],
+    barrancos: [],
+    puntos: variante(DUNAS.puntos, { grados: 90 }),
+  }),
+  nuevo(109, 'Túneles', {
+    tema: 'autopista', grip: 8, cielo: 0x9db8d6, suelo: 0x6b6f76, asfalto: 0x2b2d31, semilla: 165, obstaculos: 16, barrancos: [],
+    tuneles: [{ desde: 0.08, hasta: 0.2 }, { desde: 0.45, hasta: 0.58 }, { desde: 0.78, hasta: 0.9 }],
+    puntos: variante(LAGO.puntos, { grados: 90, espejo: true }),
   }),
 );
 
@@ -2553,6 +2765,9 @@ function retraducirMensaje() {
   if (!ultimoMensaje || el.style.display === 'none' || (el.querySelector && el.querySelector('input'))) return;
   mostrarMensaje(ultimoMensaje.html, ultimoMensaje.botones);
 }
+
+// Devuelve el mensaje que se ve ahora (para volver a ponerlo después)
+const tomarMensaje = () => ultimoMensaje;
 
 function ocultarMensaje() {
   ultimoMensaje = null;
@@ -2776,7 +2991,7 @@ class Partida {
     c.vx += this.carretera.fuerza(c.z, c.vf) * dt; // las curvas empujan hacia fuera
     const inp = leerControles();
     c.actualizar(dt, this.poderes.mandos(dt, inp, c)); // (turbo extra de las cajas)
-    sonido.motor(c.vf / c.aj.vTurbo, inp.up || c.turboActivo);
+    sonido.motor(c.vf / c.aj.vTurbo, inp.up || c.turboActivo, c.tipo);
     if (c.turboActivo && !this.turboAntes) sonido.turbo();
     this.turboAntes = c.turboActivo;
     this.tiempo += dt;
@@ -2903,15 +3118,7 @@ class Partida {
 
   // ---------- Cámara detrás del coche ----------
   moverCamara(dt) {
-    const c = this.coche;
-    const cx = c.modelo.position.x, yaw = c.modelo.rotation.y; // posición real (con curva)
-    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-    const objetivo = new THREE.Vector3(cx - fx * 9, 4.5, c.z - fz * 9);
-    this.camara.position.lerp(objetivo, 1 - Math.exp(-6 * dt));
-    this.camara.lookAt(cx + fx * 12, 1.2, c.z + fz * 12);
-    const fov = 62 + Math.min(1, Math.max(0, c.vf) / 62) * 14; // más campo de visión = más sensación de velocidad
-    this.camara.fov += (fov - this.camara.fov) * (1 - Math.exp(-4 * dt));
-    this.camara.updateProjectionMatrix();
+    colocarCamara(this.camara, this.coche.modelo, this.coche.vf, dt);
   }
 }
 
@@ -3730,6 +3937,12 @@ class Carrera {
     this.record = this.contra ? cargarRecord(cfg.id) : null;
     this.grabador = this.contra ? new Grabador() : null;
     this.fantasma = this.record ? new Fantasma(this.escena, pers, this.record.d) : null;
+    this.grab = [];         // repetición: posiciones de todos los coches (20 por segundo)
+    this.actores = [];
+    this.tGrab = 0;
+    this.tras = 0;
+    this.botonRep = false;
+    ponerBotonRepeticion(null, null);
     this.camara.fov = 62;
     this.moverCamara(10); // coloca la cámara detrás del coche desde el principio
     this.quitarOyente = alPulsar(c => this.alTecla(c));
@@ -3833,6 +4046,7 @@ class Carrera {
   // ---------- Bucle ----------
   actualizar(dt) {
     if (this.estado === 'pausa') return sonido.motorParar();
+    if (this.estado === 'repeticion') return this.pasoRepeticion(dt);
     const c = this.coche;
     if (this.estado !== 'corriendo') sonido.motorParar();
     if (this.estado === 'cuenta') this.contar(dt);
@@ -3853,6 +4067,8 @@ class Carrera {
     }
     this.reloj += dt;
     if (this.red) this.actualizarRed(dt);
+    this.grabarRepeticion(dt);
+    if (this.estado === 'fin' && !this.botonRep) { this.botonRep = true; ponerBotonRepeticion('🎬 Ver repetición', () => this.empezarRepeticion()); }
 
     this.piezas.actualizar(dt);
     if (this.nieve) this.nieve.actualizar(dt, c.x, c.z);
@@ -3888,7 +4104,7 @@ class Carrera {
     if (this.tYa > 0 && (this.tYa -= dt) <= 0) ocultarMensaje();
     const inp = leerControles();
     c.actualizar(dt, this.poderes.mandos(dt, inp, c)); // (turbo extra y frenazo del rayo)
-    sonido.motor(c.vf / c.aj.vTurbo, inp.up || c.turboActivo);
+    sonido.motor(c.vf / c.aj.vTurbo, inp.up || c.turboActivo, c.tipo);
     if (c.turboActivo && !this.turboAntes) sonido.turbo();
     this.turboAntes = c.turboActivo;
 
@@ -4183,16 +4399,64 @@ class Carrera {
     ]);
   }
 
+  // ---------- Repetición ----------
+  grabarRepeticion(dt) {
+    if (this.estado === 'cuenta' || this.grab.length > 12000) return;
+    if (this.estado === 'fin') { this.tras += dt; if (this.tras > 3) return; }
+    this.tGrab += dt;
+    if (this.tGrab < 0.05) return;
+    this.tGrab = 0;
+    const modelos = [this.coche.modelo, ...this.rivales.map(r => r.coche.modelo), ...[...this.remotos.values()].map(r => r.modelo)];
+    for (const m of modelos) if (!this.actores.includes(m)) this.actores.push(m);
+    const f = [];
+    for (const m of this.actores) f.push(m.position.x, m.position.z, m.rotation.y);
+    this.grab.push(f);
+  }
+
+  empezarRepeticion() {
+    if (this.grab.length < 4 || this.estado !== 'fin') return;
+    this.mensajeGuardado = tomarMensaje();
+    ocultarMensaje();
+    this.tRep = 0;
+    this.estado = 'repeticion';
+    sonido.motorParar();
+    ponerBotonRepeticion('⏹ Salir de la repetición', () => this.terminarRepeticion());
+  }
+
+  pasoRepeticion(dt) {
+    this.tRep += dt;
+    const u = this.tRep / 0.05, i = Math.floor(u), k = u - i;
+    if (i >= this.grab.length - 1) return this.terminarRepeticion();
+    const A = this.grab[i], B = this.grab[i + 1];
+    for (let j = 0; j < this.actores.length; j++) {
+      const m = this.actores[j], o = j * 3;
+      if (B[o] === undefined) continue; // aún no existía
+      const a = A[o] === undefined ? B : A; // (si aún no existía en el cuadro anterior, usa el siguiente)
+      const dy = Math.atan2(Math.sin(B[o + 2] - a[o + 2]), Math.cos(B[o + 2] - a[o + 2]));
+      m.position.set(a[o] + (B[o] - a[o]) * k, 0, a[o + 1] + (B[o + 1] - a[o + 1]) * k);
+      m.rotation.y = a[o + 2] + dy * k;
+      m.visible = true;
+    }
+    const m = this.coche.modelo, tramo = Math.floor(this.tRep / 5) % 3;
+    if (tramo === 0) colocarCamara(this.camara, m, 30, dt, 0);
+    else if (tramo === 1) colocarCamara(this.camara, m, 30, dt, 2);
+    else {
+      const yaw = m.rotation.y, rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      this.camara.position.lerp({ x: m.position.x + rx * 7 + fx * 3, y: 2.2, z: m.position.z + rz * 7 + fz * 3 }, 1 - Math.exp(-8 * dt));
+      this.camara.lookAt(m.position.x, 0.8, m.position.z);
+    }
+  }
+
+  terminarRepeticion() {
+    this.estado = 'fin';
+    this.botonRep = true;
+    ponerBotonRepeticion('🎬 Ver repetición', () => this.empezarRepeticion());
+    if (this.mensajeGuardado) mostrarMensaje(this.mensajeGuardado.html, this.mensajeGuardado.botones);
+  }
+
   // ---------- Cámara detrás del coche ----------
   moverCamara(dt) {
-    const c = this.coche;
-    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
-    const objetivo = new THREE.Vector3(c.x - fx * 9, 4.5, c.z - fz * 9);
-    this.camara.position.lerp(objetivo, 1 - Math.exp(-6 * dt));
-    this.camara.lookAt(c.x + fx * 12, 1.2, c.z + fz * 12);
-    const fov = 62 + Math.min(1, Math.max(0, c.vf) / 62) * 14;
-    this.camara.fov += (fov - this.camara.fov) * (1 - Math.exp(-4 * dt));
-    this.camara.updateProjectionMatrix();
+    colocarCamara(this.camara, this.coche.modelo, this.coche.vf, dt);
   }
 }
 
@@ -4365,6 +4629,7 @@ document.body.prepend(renderer.domElement);
 
 const camara = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 400);
 const garaje = new Garaje(renderer); // también hace de fondo del menú
+iniciarCamaras();
 crearSelectorIdioma(() => { retraducirMensaje(); if (garaje.volverActual && garaje.editando) garaje.abrirEditor(garaje.volverActual); });
 let partida = null, carrera = null, sala = null;
 let modoJuego = ''; // '' = normal · si no, el juego de "Otros juegos" que se está eligiendo (contrarreloj, eliminacion...)
@@ -4372,7 +4637,7 @@ let campeonato = null; // el campeonato en marcha: { dif, i, puntos }
 let modo = 'menu', nivel = 0, circuito = 0, rivales = 3, rivalesIA = 3, practica = 3;
 let enEspera = false; // true mientras se ve la sala de espera (para refrescarla cuando entra o sale alguien)
 
-function poner(m, hud = 'solitario') { modo = m; document.body.dataset.modo = m; document.body.dataset.hud = hud; }
+function poner(m, hud = 'solitario') { ponerBotonRepeticion(null, null); modo = m; document.body.dataset.modo = m; document.body.dataset.hud = hud; }
 
 // Vuelve al fondo del garaje (con el coche girando) para enseñar un menú encima
 function aMenu() { poner('menu'); garaje.mostrar(cargarPers()); }
@@ -4393,7 +4658,7 @@ function pantallaInicio() {
   cerrarSala();
   modoJuego = '';
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 21 · idiomas</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 22 · cámaras, repetición, coches nuevos y más</p>', [
     { texto: 'Menú', alClick: menuLista },
   ]);
 }
@@ -4463,12 +4728,12 @@ function menuRecords() {
 // ---------- Música ----------
 function menuMusica(aviso = '') {
   const m = sonido.musica;
-  const ahora = m.tipo === 'juego' ? 'música del juego' : m.tipo === 'ninguna' ? 'sin música'
+  const ahora = m.tipo === 'juego' ? 'música del juego · ' + NOMBRES_CANCIONES[m.tema || 0] : m.tipo === 'ninguna' ? 'sin música'
     : m.tipo === 'archivo' ? 'tu canción: ' + sonido.nombreArchivo : 'enlace de ' + (enlaceAReproductor(m.valor) || {}).app;
   mostrarMensaje('<h1>Música</h1><p>Ahora suena: ' + escapar(ahora) + '</p>' + aviso, [
     { texto: 'Subir canción de mi ordenador', alClick: () => sonido.elegirArchivo(() => menuMusica()) },
     { texto: 'Pegar enlace (Spotify, YouTube...)', alClick: menuEnlaceMusica },
-    { texto: 'Música del juego', alClick: () => { sonido.activar(); sonido.ponerMusica({ tipo: 'juego' }); menuMusica(); } },
+    ...NOMBRES_CANCIONES.map((n, i) => ({ texto: 'Música del juego · ' + n, alClick: () => { sonido.activar(); sonido.ponerMusica({ tipo: 'juego', tema: i }); menuMusica(); } })),
     { texto: 'Sin música', alClick: () => { sonido.ponerMusica({ tipo: 'ninguna' }); menuMusica(); } },
     { texto: 'Volver', alClick: menuLista },
   ]);

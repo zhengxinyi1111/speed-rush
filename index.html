@@ -2425,7 +2425,7 @@ class Partida {
       mostrarMensaje('<h1>PAUSA</h1>', [
         { texto: 'Continuar', alClick: () => this.alTecla('Escape') },
         { texto: 'Reiniciar', alClick: () => this.reiniciar() },
-        { texto: 'Salir', alClick: () => this.salir() },
+        { texto: 'Salir · elegir nivel', alClick: () => this.salir() },
       ]);
     }
   }
@@ -3656,7 +3656,7 @@ class Carrera {
       mostrarMensaje('<h1>PAUSA</h1>', [
         { texto: 'Continuar', alClick: () => this.alTecla('Escape') },
         { texto: 'Reiniciar', alClick: () => this.reiniciar() },
-        { texto: 'Salir', alClick: () => this.salir() },
+        { texto: 'Salir · elegir mapa', alClick: () => this.salir() },
       ]);
     }
   }
@@ -3705,7 +3705,9 @@ class Carrera {
     if (!this.menuAbierto) return ocultarMensaje();
     mostrarMensaje('<h1>MENÚ</h1><p>La carrera sigue mientras tanto</p>', [
       { texto: 'Continuar', alClick: () => this.menuRed() },
-      { texto: 'Volver a la sala', alClick: () => this.reiniciar() }, // sigues en la sala y el anfitrión puede cambiar de circuito
+      this.red.esAnfitrion // sigues en la sala: el anfitrión vuelve a la lista de mapas y los demás a la sala de espera
+        ? { texto: 'Elegir otro mapa', alClick: () => this.opc.alElegirMapa() }
+        : { texto: 'Volver a la sala', alClick: () => this.reiniciar() },
       { texto: 'Salir de la sala', alClick: () => this.salir() },
     ]);
   }
@@ -3918,7 +3920,7 @@ function pantallaInicio() {
   cerrarSala();
   modoJuego = '';
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 19 · al salir vuelves a elegir el mapa</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 20 · salir te lleva a elegir mapa, también en salas</p>', [
     { texto: 'Menú', alClick: menuLista },
   ]);
 }
@@ -4358,7 +4360,13 @@ function iniciarCarreraRed(circuitoId, nRivales) {
   pararJuego();
   circuito = CIRCUITOS.findIndex(c => c.id === circuitoId);
   poner('juego', 'carrera');
-  carrera = new Carrera(CIRCUITOS[circuito], camara, volverASala, menuLista, cargarPers(), nRivales, sala);
+  carrera = new Carrera(CIRCUITOS[circuito], camara, volverASala, menuLista, cargarPers(), nRivales, sala, { alElegirMapa: elegirMapaDeSala });
+}
+
+// En una sala: el anfitrión vuelve a la lista de mapas (sigue en la sala); los demás, a la sala de espera
+function elegirMapaDeSala() {
+  volverASala();
+  if (sala && sala.esAnfitrion) menuFormato();
 }
 
 function volverASala() {

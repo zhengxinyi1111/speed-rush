@@ -17,8 +17,8 @@ canvas { display: block; }
 #turbo { position: absolute; bottom: 24px; left: 50%; width: 280px; height: 14px; transform: translateX(-50%);
          background: rgba(0,0,0,.5); border: 2px solid #fff; border-radius: 8px; overflow: hidden; }
 #turbo-barra { height: 100%; width: 100%; background: linear-gradient(90deg, #2f9bff, #8fe3ff); }
-#mensaje { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
-           justify-content: center; gap: 12px; text-align: center; background: rgba(0,0,0,.3); text-shadow: 0 2px 6px #000; }
+#mensaje { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; overflow-y: auto; padding: 12px 0; box-sizing: border-box;
+           justify-content: flex-start; gap: 12px; text-align: center; background: rgba(0,0,0,.3); text-shadow: 0 2px 6px #000; }
 #mensaje h1 { font-size: 64px; margin: 0; }
 #mensaje p { font-size: 22px; margin: 0; }
 #mensaje button { font-size: 20px; padding: 10px 28px; border: 0; border-radius: 8px; cursor: pointer;
@@ -83,6 +83,14 @@ body.mensaje #tactil { display: none; }
 #objeto { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 6px 16px; font-size: 20px; font-weight: bold; background: rgba(0,0,0,.55); border: 2px solid #ffc400; border-radius: 20px; white-space: nowrap; }
 #objeto:empty { display: none; }
 #alerta { position: absolute; top: calc(112px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: bold; color: #ffd23f; white-space: nowrap; }
+#garaje .estadisticas { font-size: 13px; line-height: 1.5; background: rgba(255,255,255,.08); border-radius: 8px; padding: 8px 10px; }
+#monedas { font-size: 18px; color: #ffd23f; }
+#garaje .saldo { font-size: 18px; font-weight: bold; color: #ffd23f; }
+#garaje .aviso { font-size: 13px; color: #9ad7ff; min-height: 1em; }
+#garaje .bloq { opacity: .55; }
+#garaje .muestra.bloq { display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+#mensaje > :first-child { margin-top: auto; }
+#mensaje > :last-child { margin-bottom: auto; }
 
 #info { top: calc(14px + env(safe-area-inset-top, 0px)); }
 #progreso { top: calc(18px + env(safe-area-inset-top, 0px)); }
@@ -96,6 +104,7 @@ body.mensaje #tactil { display: none; }
     <div id="vidas"></div>
     <div id="carrera"></div>
     <div id="vel">0 km/h</div>
+    <div id="monedas"></div>
   </div>
   <div id="progreso">
     <div id="pista"><div id="coche-ico">🚗</div></div>
@@ -124,23 +133,49 @@ body.mensaje #tactil { display: none; }
 const CLAVE = 'speedrush.personalizacion';
 
 const DEFECTO = {
-  carroceria: '#d62828', ruedaModelo: 'clasica', ruedaColor: '#cccccc',
+  coche: 'equilibrado', carroceria: '#d62828', ruedaModelo: 'clasica', ruedaColor: '#cccccc',
   turboColor: '#3399ff', turboEstilo: 'llama', aleron: 'ninguno', nombre: 'Piloto',
 };
 
 const OPCIONES = {
+  coche: ['equilibrado', 'veloz', 'agil', 'estable', 'super', 'hiper', 'berlina', 'electrico'],
   carroceria: ['#d62828', '#f77f00', '#fcbf49', '#2a9d8f', '#2a6fdb', '#8e44ad', '#f06595', '#eeeeee', '#222222'],
-  ruedaModelo: ['clasica', 'deportiva', 'ancha'],
-  ruedaColor: ['#cccccc', '#ffd23f', '#d62828', '#2a6fdb', '#39ff14', '#111111'],
-  turboColor: ['#3399ff', '#ff6a00', '#ff2d55', '#39ff14', '#c77dff', '#ffffff'],
-  turboEstilo: ['llama', 'doble', 'estela'],
+  ruedaModelo: ['clasica', 'deportiva', 'ancha', 'radios', 'turbina', 'gigantes'],
+  ruedaColor: ['#cccccc', '#ffd23f', '#d62828', '#2a6fdb', '#39ff14', '#111111', '#ff8c00', '#00e5ff', '#ff00cc', '#8e44ad', '#ffffff', '#b8860b'],
+  turboColor: ['#3399ff', '#ff6a00', '#ff2d55', '#39ff14', '#c77dff', '#ffffff', '#ffd23f', '#00e5ff', '#ff00cc', '#a6ff00'],
+  turboEstilo: ['llama', 'doble', 'estela', 'rayos', 'cometa', 'chispas'],
   aleron: ['ninguno', 'pequeno', 'grande'],
 };
 
 const ETIQUETAS = {
+  equilibrado: 'Equilibrado', veloz: 'Veloz', agil: 'Ágil', estable: 'Estable',
+  super: 'Superdeportivo', hiper: 'Hiperdeportivo', berlina: 'Berlina', electrico: 'Eléctrico',
   clasica: 'Clásicas', deportiva: 'Deportivas', ancha: 'Anchas',
   llama: 'Llama', doble: 'Doble', estela: 'Estela',
   ninguno: 'Sin alerón', pequeno: 'Pequeño', grande: 'Grande',
+  radios: 'Radios', turbina: 'Turbina', gigantes: 'Gigantes',
+  rayos: 'Rayos', cometa: 'Cometa', chispas: 'Chispas',
+};
+
+// Lo que cuestan en monedas las piezas que no son gratis (lo que no aparece aquí es gratis).
+const PRECIOS = {
+  ruedaModelo: { radios: 150, turbina: 200, gigantes: 250 },
+  ruedaColor: { '#ff8c00': 40, '#00e5ff': 40, '#ff00cc': 40, '#8e44ad': 40, '#ffffff': 40, '#b8860b': 60 },
+  turboColor: { '#ffd23f': 40, '#00e5ff': 40, '#ff00cc': 50, '#a6ff00': 50 },
+  turboEstilo: { rayos: 120, cometa: 160, chispas: 200 },
+};
+
+// Los modelos de coche. "mod" multiplica la velocidad máxima (vel), la aceleración (acel), el giro y el agarre (grip).
+// "pts" son las estrellas que se enseñan en el garaje: velocidad, aceleración, giro y agarre (de 1 a 5).
+const COCHES = {
+  equilibrado: { desc: 'Bueno en todo. Una buena elección para empezar.', mod: { vel: 1, acel: 1, giro: 1, grip: 1 }, pts: [3, 3, 3, 3] },
+  veloz: { desc: 'El más rápido en las rectas, pero derrapa y gira peor.', mod: { vel: 1.12, acel: 1, giro: 0.88, grip: 0.8 }, pts: [5, 3, 2, 2] },
+  agil: { desc: 'Arranca enseguida y gira muy bien, pero es más lento.', mod: { vel: 0.92, acel: 1.3, giro: 1.22, grip: 1 }, pts: [2, 5, 5, 3] },
+  estable: { desc: 'Muy pegado al suelo: ideal para la nieve y las curvas.', mod: { vel: 0.96, acel: 0.9, giro: 1.05, grip: 1.35 }, pts: [3, 2, 3, 5] },
+  super: { desc: 'Bajo y potente: rápido y con buena aceleración, pero exige manejarlo bien.', mod: { vel: 1.08, acel: 1.05, giro: 0.95, grip: 0.9 }, pts: [4, 4, 3, 3] },
+  hiper: { desc: 'El más extremo: velocidad brutal, pero casi no agarra. Solo para expertos.', mod: { vel: 1.18, acel: 1.15, giro: 0.85, grip: 0.75 }, pts: [5, 4, 2, 1] },
+  berlina: { desc: 'Cómodo y seguro: agarra bien, aunque no es de los más rápidos.', mod: { vel: 0.98, acel: 0.95, giro: 1, grip: 1.2 }, pts: [3, 3, 3, 4] },
+  electrico: { desc: 'Silencioso y con una aceleración de vértigo, aunque llega a menos velocidad.', mod: { vel: 0.97, acel: 1.4, giro: 1.05, grip: 1.1 }, pts: [3, 5, 4, 4] },
 };
 
 function cargarPers() {
@@ -164,8 +199,8 @@ const caja_m = (w, h, l, c, x, y, z) => {
 
 function crearRueda(modelo, colorLlanta) {
   const g = new THREE.Group();
-  const ancho = modelo === 'ancha' ? 0.55 : 0.35;
-  const radio = modelo === 'ancha' ? 0.45 : 0.4;
+  const ancho = modelo === 'ancha' ? 0.55 : modelo === 'gigantes' ? 0.7 : 0.35;
+  const radio = modelo === 'ancha' ? 0.45 : modelo === 'gigantes' ? 0.62 : 0.4;
   const neumatico = new THREE.CylinderGeometry(radio, radio, ancho, 14);
   neumatico.rotateZ(Math.PI / 2);
   const llanta = new THREE.CylinderGeometry(radio * 0.6, radio * 0.6, ancho + 0.04, 14);
@@ -176,6 +211,33 @@ function crearRueda(modelo, colorLlanta) {
       const r = caja_m(0.04, 0.7, 0.07, 0x111111, lado * (ancho / 2 + 0.04), 0, 0);
       r.rotation.x = (i * Math.PI) / 3;
       g.add(r);
+    }
+  }
+  if (modelo === 'radios') { // rueda de radios finos
+    for (const lado of [-1, 1]) for (let i = 0; i < 6; i++) {
+      const r = caja_m(0.03, radio * 1.8, 0.03, colorLlanta, lado * (ancho / 2 + 0.03), 0, 0);
+      r.rotation.x = (i * Math.PI) / 6;
+      g.add(r);
+    }
+  }
+  if (modelo === 'turbina') { // aspas como una turbina
+    for (const lado of [-1, 1]) for (let i = 0; i < 5; i++) {
+      const aspa = caja_m(0.05, radio * 0.85, 0.12, colorLlanta, 0, radio * 0.42, 0);
+      const pivote = new THREE.Group();
+      pivote.add(aspa);
+      pivote.position.x = lado * (ancho / 2 + 0.04);
+      pivote.rotation.x = (i * 2 * Math.PI) / 5;
+      aspa.rotation.x = 0.5; // inclinadas
+      g.add(pivote);
+    }
+  }
+  if (modelo === 'gigantes') { // tacos de neumático todoterreno
+    for (let i = 0; i < 10; i++) {
+      const taco = caja_m(ancho * 0.9, 0.12, 0.16, 0x111111, 0, radio + 0.03, 0);
+      const pivote = new THREE.Group();
+      pivote.add(taco);
+      pivote.rotation.x = (i * 2 * Math.PI) / 10;
+      g.add(pivote);
     }
   }
   return g;
@@ -193,6 +255,26 @@ function crearTurbo(color, estilo) {
     g.add(c);
   };
   if (estilo === 'doble') { cono(-0.55, 0.17, 1.4); cono(0.55, 0.17, 1.4); }
+  else if (estilo === 'rayos') { // tres llamas abiertas en abanico
+    for (const ang of [-0.3, 0, 0.3]) {
+      const c = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.8, 6), m);
+      c.rotation.x = Math.PI / 2;
+      c.rotation.z = ang;
+      c.position.set(Math.sin(ang) * 0.9, 0, 0.9 * Math.cos(ang));
+      g.add(c);
+    }
+  } else if (estilo === 'cometa') { // una cabeza brillante con cola larga
+    cono(0, 0.22, 3.2);
+    const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    cabeza.position.z = 0.25;
+    g.add(cabeza);
+  } else if (estilo === 'chispas') { // cubitos sueltos que saltan detrás del coche
+    for (let i = 0; i < 9; i++) {
+      const s = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), m);
+      s.position.set(Math.sin(i * 2.4) * 0.45, Math.cos(i * 1.7) * 0.3, 0.4 + i * 0.28);
+      g.add(s);
+    }
+  }
   else if (estilo === 'estela') {
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 4), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6 }));
     b.position.z = 2;
@@ -202,28 +284,45 @@ function crearTurbo(color, estilo) {
   return g;
 }
 
-function crearAleron(tipo, color) {
+function crearAleron(tipo, color, z = 1.8) {
   const g = new THREE.Group();
   if (tipo !== 'pequeno' && tipo !== 'grande') return g;
   const grande = tipo === 'grande';
   const h = grande ? 0.75 : 0.35;
-  for (const x of [-0.6, 0.6]) g.add(caja_m(0.1, h, 0.1, 0x222222, x, 0.95 + h / 2, 1.8));
-  g.add(caja_m(grande ? 2.1 : 1.8, 0.08, grande ? 0.8 : 0.5, color, 0, 0.95 + h + 0.04, 1.8));
+  for (const x of [-0.6, 0.6]) g.add(caja_m(0.1, h, 0.1, 0x222222, x, 0.95 + h / 2, z));
+  g.add(caja_m(grande ? 2.1 : 1.8, 0.08, grande ? 0.8 : 0.5, color, 0, 0.95 + h + 0.04, z));
   return g;
 }
 
+// Medidas de cada modelo de coche: carrocería (ancho, alto, largo), cabina (ancho, alto, largo, z) y ruedas (x, z)
+const MEDIDAS_COCHE = {
+  equilibrado: { c: [2, 0.7, 4.2], cab: [1.7, 0.6, 2, -0.2], ruedas: [1, 1.4], atras: 1.8 },
+  veloz: { c: [1.9, 0.55, 4.7], cab: [1.45, 0.45, 1.7, 0.3], ruedas: [0.98, 1.6], atras: 2.0, morro: true },
+  agil: { c: [2, 0.8, 3.4], cab: [1.7, 0.75, 1.9, -0.1], ruedas: [1, 1.1], atras: 1.5 },
+  estable: { c: [2.4, 0.9, 4.4], cab: [2, 0.65, 2.1, -0.1], ruedas: [1.3, 1.45], atras: 1.9 },
+  super: { c: [2.1, 0.55, 4.6], cab: [1.6, 0.45, 1.5, 0.5], ruedas: [1.05, 1.55], atras: 2.0, morro: true },
+  hiper: { c: [2.2, 0.5, 4.7], cab: [1.5, 0.4, 1.4, 0.7], ruedas: [1.1, 1.6], atras: 2.1, morro: true, ala: true },
+  berlina: { c: [2, 0.75, 4.8], cab: [1.8, 0.7, 2.8, 0], ruedas: [1, 1.7], atras: 2.2 },
+  electrico: { c: [2, 0.65, 4.4], cab: [1.75, 0.55, 2.6, 0.1], ruedas: [1.02, 1.55], atras: 2.0, luz: true },
+};
+
 function crearModeloCoche(p = DEFECTO) {
+  const F = MEDIDAS_COCHE[p.coche] || MEDIDAS_COCHE.equilibrado;
   const g = new THREE.Group();
-  g.add(caja_m(2, 0.7, 4.2, p.carroceria, 0, 0.65, 0));
-  g.add(caja_m(1.7, 0.6, 2, 0x9ad7ff, 0, 1.25, -0.2));
-  const x = p.ruedaModelo === 'ancha' ? 1.05 : 1;
-  for (const lado of [-1, 1]) for (const z of [-1.4, 1.4]) {
+  g.add(caja_m(F.c[0], F.c[1], F.c[2], p.carroceria, 0, 0.35 + F.c[1] / 2, 0));
+  g.add(caja_m(F.cab[0], F.cab[1], F.cab[2], 0x9ad7ff, 0, 0.7 + F.c[1] / 2 + F.cab[1] / 2 - 0.2, F.cab[3]));
+  if (F.morro) g.add(caja_m(1.5, 0.2, 1.1, p.carroceria, 0, 0.5, -F.c[2] / 2 - 0.3)); // punta delantera del coche veloz
+  const x = F.ruedas[0] + (p.ruedaModelo === 'ancha' ? 0.05 : p.ruedaModelo === 'gigantes' ? 0.15 : 0);
+  const yRueda = p.ruedaModelo === 'gigantes' ? 0.62 : 0.4; // las ruedas grandes se apoyan en el suelo igualmente
+  for (const lado of [-1, 1]) for (const z of [-F.ruedas[1], F.ruedas[1]]) {
     const r = crearRueda(p.ruedaModelo, p.ruedaColor);
-    r.position.set(lado * x, 0.4, z);
+    r.position.set(lado * x, yRueda, z);
     g.add(r);
   }
+  if (F.luz) g.add(caja_m(1.7, 0.08, 0.05, 0xaaffff, 0, 0.8, -F.c[2] / 2 - 0.02)); // franja de luz delantera del eléctrico
   const turbo = crearTurbo(p.turboColor, p.turboEstilo);
-  g.add(turbo, crearAleron(p.aleron, p.carroceria));
+  turbo.position.z = F.c[2] / 2;
+  g.add(turbo, crearAleron(F.ala && p.aleron === 'ninguno' ? 'pequeno' : p.aleron, p.carroceria, F.atras)); // el hiperdeportivo siempre lleva alerón
   g.userData.llama = turbo;
   return g;
 }
@@ -287,6 +386,7 @@ class Coche {
     this.modelo = crearModeloCoche(pers);
     this.grip = grip;      // más alto = más agarre (la nieve usará un valor bajo)
     this.aj = { ...AJUSTES }; // ajustes propios (los circuitos los cambian)
+    this.mod = (COCHES[pers && pers.coche] || COCHES.equilibrado).mod; // lo que cambia el modelo de coche elegido (más rápido, más ágil...)
     this.carretera = null; // si hay carretera con curvas, el coche se dibuja sobre ella
     this.centrar = false;  // true en autopista: el coche se endereza solo
     this.energia = 1;      // barra de turbo (0 a 1)
@@ -301,7 +401,8 @@ class Coche {
 
   actualizar(dt, inp) {
     inp = { steer: 0, ...inp }; // si falta algún mando (por ejemplo {}), cuenta como "sin pulsar"
-    const A = this.aj;
+    const B = this.aj, M = this.mod;
+    const A = { vMax: B.vMax * M.vel, vTurbo: B.vTurbo * M.vel, acel: B.acel * M.acel, freno: B.freno, marcha: B.marcha, giro: B.giro * M.giro };
 
     // Turbo: dura unos 3 s y tarda unos 8 s en recargarse
     if (this.agotado && this.energia > 0.25) this.agotado = false;
@@ -332,7 +433,7 @@ class Coche {
     if (vf > tope) vf = Math.max(tope, vf - 25 * dt);
     if (vf < A.marcha) vf = A.marcha;
 
-    vs *= Math.exp(-this.grip * dt); // el agarre elimina el deslizamiento lateral
+    vs *= Math.exp(-this.grip * M.grip * dt); // el agarre elimina el deslizamiento lateral
 
     this.vx = fx * vf + sx * vs;
     this.vz = fz * vf + sz * vs;
@@ -386,6 +487,46 @@ const NIVELES = [
     // vCoche / vCamion: velocidad (m/s) del tráfico, más rápido que en los otros niveles
     trafico: { distMin: 28, distMax: 50, pObstaculo: 0.25, pCamion: 0.35, vCoche: [20, 32], vCamion: [14, 20] },
   },
+  {
+    id: 5, nombre: 'Urbano', tema: 'autopista', meta: 3500, grip: 8,
+    cielo: 0x9db8d6, suelo: 0x7b7f86, asfalto: 0x2b2d31,
+    curvas: { amp1: 8, lon1: 80, amp2: 3, lon2: 35, fuerza: 0.4 },
+    tuneles: [[800, 820], [1600, 1620], [2400, 2420]], rocasCaidas: null, nieve: false,
+    trafico: { distMin: 24, distMax: 44, pObstaculo: 0.25, pCamion: 0.3, vCoche: [16, 26], vCamion: [12, 18] },
+  },
+  {
+    id: 6, nombre: 'Noche', tema: 'noche', meta: 3500, grip: 7, noche: true,
+    cielo: 0x04060d, suelo: 0x10151c, asfalto: 0x23262c,
+    luz: { cielo: 0x4a5a8a, suelo: 0x0b0d14, intensidad: 0.7, sol: 0.45, solColor: 0x9fb2ff }, niebla: [30, 180],
+    curvas: { amp1: 14, lon1: 85, amp2: 4, lon2: 33, fuerza: 0.5 },
+    tuneles: [[900, 1000], [2000, 2100]], rocasCaidas: null, nieve: false,
+    trafico: { distMin: 40, distMax: 75, pObstaculo: 0.4, pCamion: 0.3 },
+  },
+  {
+    id: 7, nombre: 'Lluvia', tema: 'montana', meta: 3500, grip: 5.5, clima: 'lluvia',
+    cielo: 0x6c7a89, suelo: 0x3f5f3a, asfalto: 0x34363a,
+    luz: { cielo: 0xdde6ee, suelo: 0x778877, intensidad: 0.95, sol: 0.9, solColor: 0xdddddd }, niebla: [60, 230],
+    curvas: { amp1: 16, lon1: 75, amp2: 5, lon2: 30, fuerza: 0.5 },
+    tuneles: [[1200, 1350]], rocasCaidas: { cada: [7, 11] }, nieve: false,
+    trafico: { distMin: 36, distMax: 70, pObstaculo: 0.4, pCamion: 0.3 },
+  },
+  {
+    id: 8, nombre: 'Tormenta', tema: 'montana', meta: 3500, grip: 4.5, clima: 'tormenta',
+    cielo: 0x20262e, suelo: 0x2f4a2f, asfalto: 0x2a2c30,
+    luz: { cielo: 0xb8c4d0, suelo: 0x555555, intensidad: 0.8, sol: 0.7, solColor: 0xaabbcc }, niebla: [40, 190],
+    curvas: { amp1: 18, lon1: 70, amp2: 6, lon2: 29, fuerza: 0.55 },
+    tuneles: [[1000, 1120], [2300, 2420]], rocasCaidas: { cada: [5, 9] }, nieve: false,
+    trafico: { distMin: 34, distMax: 66, pObstaculo: 0.4, pCamion: 0.3 },
+  },
+  {
+    id: 9, nombre: 'Fuego', tema: 'fuego', meta: 4000, grip: 7, clima: 'brasas',
+    cielo: 0x3a0f08, suelo: 0x241714, asfalto: 0x232323,
+    luz: { cielo: 0xff7a45, suelo: 0x331100, intensidad: 0.9, sol: 0.9, solColor: 0xff9966 }, niebla: [60, 230],
+    roca: { color: 0xe2501a, emissive: 0xaa2a00 },
+    curvas: { amp1: 18, lon1: 65, amp2: 7, lon2: 27, fuerza: 0.55 },
+    tuneles: [], rocasCaidas: { cada: [3, 6] }, nieve: false,
+    trafico: { distMin: 30, distMax: 56, pObstaculo: 0.45, pCamion: 0.3 },
+  },
 ];
 
 // ===== js/solitario/carretera.js =====
@@ -416,6 +557,7 @@ function cargarProgreso() {
   try {
     const p = JSON.parse(localStorage.getItem(CLAVE_PROGRESO) || '{}');
     memoria = { desbloqueado: p.desbloqueado || 1, mejores: p.mejores || {} };
+    for (const id of Object.keys(memoria.mejores)) memoria.desbloqueado = Math.max(memoria.desbloqueado, Number(id) + 1); // niveles nuevos tras ganar el último antiguo
   } catch (e) { memoria = { desbloqueado: 1, mejores: {} }; }
   return memoria;
 }
@@ -496,21 +638,52 @@ function farola() {
   return g;
 }
 
+function farolaNoche() { // farola con la luz siempre encendida (no le afecta la oscuridad)
+  const g = new THREE.Group();
+  g.add(caja_e(0.3, 8, 0.3, 0x333333, 4));
+  const luz = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 0.8), new THREE.MeshBasicMaterial({ color: 0xfff1a8 }));
+  luz.position.set(0.7, 8.1, 0);
+  g.add(luz);
+  g.userData.ancho = 10;
+  return g;
+}
+function lava() { // charco de lava que brilla
+  const m = new THREE.Mesh(new THREE.CircleGeometry(aleat_e(5, 11), 14), new THREE.MeshBasicMaterial({ color: 0xff5a14 }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.04;
+  m.userData.ancho = 16;
+  return m;
+}
+function volcan() { // cono_e oscuro con la punta al rojo vivo
+  const g = new THREE.Group();
+  g.add(cono_e(22, 34, 17, 0x2b2420));
+  const punta = new THREE.Mesh(new THREE.ConeGeometry(7, 8, 10), new THREE.MeshBasicMaterial({ color: 0xff4a10 }));
+  punta.position.y = 31;
+  g.add(punta);
+  g.userData.ancho = 60;
+  return g;
+}
+
 // Para cada tema: [probabilidad acumulada, fábrica]
 const TEMAS = {
   desierto: [[0.45, cactus], [0.8, () => roca_e()], [1, () => duna()]],
   montana: [[0.6, () => pino(false)], [0.85, () => roca_e(0x7d8590)], [1, montana]],
   nieve: [[0.6, () => pino(true)], [0.8, () => roca_e(0xe8eef2)], [1, () => duna(0xf4f8fb)]],
   autopista: [[0.5, edificio], [0.85, farola], [1, () => pino(false)]],
+  noche: [[0.5, farolaNoche], [0.8, () => pino(false)], [1, () => roca_e(0x3a3f4a)]],
+  fuego: [[0.4, lava], [0.75, () => roca_e(0x3a2a24)], [1, volcan]],
 };
 
 class Escenario {
   constructor(escena, cfg, carretera) {
     this.carretera = carretera;
     escena.background = new THREE.Color(cfg.cielo);
-    escena.fog = new THREE.Fog(cfg.cielo, 80, 260); // la niebla oculta cuando aparecen los objetos
-    escena.add(new THREE.HemisphereLight(0xffffff, 0x998866, 1.0));
-    const sol = new THREE.DirectionalLight(0xffffff, 1.4);
+    escena.fog = new THREE.Fog(cfg.cielo, ...(cfg.niebla || [80, 260])); // la niebla oculta cuando aparecen los objetos
+    const L = cfg.luz || { cielo: 0xffffff, suelo: 0x998866, intensidad: 1.0, sol: 1.4, solColor: 0xffffff };
+    this.luzAmbiente = new THREE.HemisphereLight(L.cielo, L.suelo, L.intensidad);
+    this.intensidadBase = L.intensidad;
+    escena.add(this.luzAmbiente);
+    const sol = new THREE.DirectionalLight(L.solColor || 0xffffff, L.sol);
     sol.position.set(30, 60, 20);
     escena.add(sol);
 
@@ -647,11 +820,11 @@ const barril = () => {
 const OBSTACULOS = [cono, barrera, roca, barril];
 
 // Roca que cae del cielo: una sombra en el suelo avisa de dónde aterriza
-const rocaCaida = () => {
+const rocaCaida = (estilo) => {
   const sombra = new THREE.Mesh(new THREE.CircleGeometry(1.4, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }));
   sombra.rotation.x = -Math.PI / 2;
   sombra.position.y = 0.03;
-  const piedra = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1), mat(0x7a6e62));
+  const piedra = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1), estilo ? new THREE.MeshLambertMaterial({ color: estilo.color, emissive: estilo.emissive }) : mat(0x7a6e62));
   piedra.position.y = 30;
   return { mesh: grupo(sombra, piedra), cuerpo: piedra, cae: true, vy: 0, hw: 1.1, hl: 1.1, v: 0 };
 };
@@ -661,6 +834,7 @@ class Trafico {
     this.escena = escena;
     this.cfg = cfg.trafico;
     this.rocas = cfg.rocasCaidas;
+    this.estiloRoca = cfg.roca;
     this.carretera = carretera;
     this.lista = [];
     this.proxZ = -120;  // donde aparece el siguiente elemento (los primeros 120 m están vacíos)
@@ -710,7 +884,7 @@ class Trafico {
 
   soltarRoca(cocheZ, cocheU) { // la mitad de las veces cae en tu carril
     const suyo = Math.max(0, Math.min(3, Math.round((cocheU + 6) / 4)));
-    this.anadir(rocaCaida(), Math.random() < 0.5 ? suyo : Math.floor(Math.random() * 4), cocheZ - 90 - Math.random() * 50);
+    this.anadir(rocaCaida(this.estiloRoca), Math.random() < 0.5 ? suyo : Math.floor(Math.random() * 4), cocheZ - 90 - Math.random() * 50);
   }
 
   quitar(i) {
@@ -746,7 +920,7 @@ class Trafico {
 }
 
 // ===== js/ui/efectos.js =====
-// Efectos visuales sueltos: piezas que saltan al explotar el coche y nieve cayendo.
+// Efectos visuales sueltos: piezas que saltan al explotar el coche, nieve, lluvia, brasas y cielo de noche.
 
 class Piezas {
   constructor(escena) { this.escena = escena; this.lista = []; }
@@ -795,6 +969,91 @@ class Nieve {
     this.puntos.geometry.attributes.position.needsUpdate = true;
     this.puntos.position.set(x, 0, z);
   }
+}
+
+// Lluvia: rayitas que caen rápido alrededor del coche. n = cantidad (más = más fuerte)
+class Lluvia {
+  constructor(escena, n = 700) {
+    this.n = n;
+    this.pos = new Float32Array(n * 6);
+    this.gotas = new Float32Array(n * 3); // x, y, z de cada gota
+    for (let i = 0; i < n; i++) this.gotas.set([(Math.random() - 0.5) * 70, Math.random() * 30, Math.random() * 90 - 70], i * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.lineas = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xbfd2e6, transparent: true, opacity: 0.5 }));
+    this.lineas.frustumCulled = false;
+    escena.add(this.lineas);
+  }
+
+  actualizar(dt, x, z) {
+    const g = this.gotas, p = this.pos;
+    for (let i = 0; i < this.n; i++) {
+      g[i * 3 + 1] -= 38 * dt;
+      if (g[i * 3 + 1] < 0) g[i * 3 + 1] = 30;
+      const o = i * 6;
+      p[o] = g[i * 3]; p[o + 1] = g[i * 3 + 1]; p[o + 2] = g[i * 3 + 2];
+      p[o + 3] = g[i * 3] - 0.1; p[o + 4] = g[i * 3 + 1] + 1.4; p[o + 5] = g[i * 3 + 2];
+    }
+    this.lineas.geometry.attributes.position.needsUpdate = true;
+    this.lineas.position.set(x, 0, z);
+  }
+}
+
+// Brasas: puntitos naranjas que suben flotando
+class Brasas {
+  constructor(escena) {
+    const n = 400;
+    this.pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) this.pos.set([(Math.random() - 0.5) * 80, Math.random() * 25, Math.random() * 110 - 80], i * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.puntos = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xff7a1a, size: 0.55 }));
+    this.puntos.frustumCulled = false;
+    escena.add(this.puntos);
+  }
+
+  actualizar(dt, x, z) {
+    const p = this.pos;
+    for (let i = 0; i < p.length; i += 3) {
+      p[i + 1] += (2 + (i % 5)) * dt;
+      p[i] += Math.sin(p[i + 1] * 0.6 + i) * dt * 2;
+      if (p[i + 1] > 25) p[i + 1] = 0;
+    }
+    this.puntos.geometry.attributes.position.needsUpdate = true;
+    this.puntos.position.set(x, 0, z);
+  }
+}
+
+// Faros del coche (de noche): un foco que ilumina la carretera por delante
+function ponerFarosCoche(modelo) {
+  const foco = new THREE.SpotLight(0xfff2cc, 2.4, 110, 0.55, 0.5);
+  foco.position.set(0, 1.3, -1.5);
+  const objetivo = new THREE.Object3D();
+  objetivo.position.set(0, 0, -30);
+  modelo.add(foco, objetivo);
+  foco.target = objetivo;
+}
+
+// Cielo de noche: estrellas y luna (se mueven con el coche, así parecen lejanas)
+class CieloNocturno {
+  constructor(escena) {
+    this.grupo = new THREE.Group();
+    const n = 250, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, e = 0.15 + Math.random() * 1.2, r = 330;
+      pos.set([Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const estrellas = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, fog: false }));
+    estrellas.frustumCulled = false;
+    const luna = new THREE.Mesh(new THREE.SphereGeometry(14, 16, 12), new THREE.MeshBasicMaterial({ color: 0xf4f1d8, fog: false }));
+    luna.position.set(-150, 190, -260);
+    this.grupo.add(estrellas, luna);
+    escena.add(this.grupo);
+  }
+
+  actualizar(x, z) { this.grupo.position.set(x, 0, z); }
 }
 
 // ===== js/ui/etiqueta.js =====
@@ -952,6 +1211,22 @@ class Sonido {
 
   pitido(final) { final ? (this.tono(880, 0.55, 'square', 0.22), this.tono(1320, 0.55, 'square', 0.12)) : this.tono(440, 0.2, 'square', 0.22); }
   punto() { this.tono(880, 0.12, 'triangle', 0.3); this.tono(1318, 0.25, 'triangle', 0.3, null, 0.1); }
+  moneda() { this.tono(1320, 0.07, 'square', 0.1); this.tono(1760, 0.12, 'square', 0.1, null, 0.06); }
+  trueno() { this.soplido(1.8, 500, 40, 0.9); this.tono(55, 1.2, 'sawtooth', 0.35, 28); }
+  // Sonido de lluvia continuo: volumen 0 la apaga
+  lluvia(volumen) {
+    if (!this.ctx) return;
+    if (!this.ll) {
+      const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      s.buffer = this.ruido; s.loop = true;
+      f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 0.4;
+      g.gain.value = 0;
+      s.connect(f); f.connect(g); g.connect(this.fx);
+      s.start();
+      this.ll = g;
+    }
+    this.ll.gain.setTargetAtTime(volumen, this.ctx.currentTime, 0.3);
+  }
   aviso() { this.tono(660, 0.09, 'square', 0.12); this.tono(660, 0.09, 'square', 0.12, null, 0.16); }
   roca() { this.soplido(0.5, 1200, 60, 0.7); this.tono(70, 0.4, 'sine', 0.5, 30); }
   poder() { this.tono(300, 0.4, 'sawtooth', 0.2, 1200); this.tono(600, 0.3, 'triangle', 0.15, 1800, 0.1); }
@@ -1232,6 +1507,109 @@ class Cajas {
   }
 }
 
+// ===== js/circuitos/monedas.js =====
+// Monedas repartidas por la pista. Cada una vale 1 y se queda recogida hasta que empieza otra carrera.
+// Con las monedas se compran piezas nuevas en el garaje.
+
+const MONEDA_RADIO = 2.6;   // a qué distancia del centro del coche se recoge
+
+// Monedas de un circuito: 6 filas de 5 monedas por vuelta (en punto a punto, entre la salida y la meta)
+function monedasDePista(P) {
+  const n = P.n, puntos = [];
+  for (let k = 0; k < 6; k++) {
+    const i0 = P.cerrado ? Math.floor(n * (k + 0.1) / 6) : Math.floor(60 + k * (n - 140) / 5);
+    const lat = [-3.5, 0, 3.5][k % 3];
+    for (let j = 0; j < 5; j++) {
+      const i = P.cerrado ? (i0 + j * 3) % n : Math.min(n - 1, i0 + j * 3);
+      puntos.push({ x: P.px[i] - P.tz[i] * lat, z: P.pz[i] + P.tx[i] * lat });
+    }
+  }
+  return puntos;
+}
+
+// Monedas de la autopista (modo solitario): una fila de 5 cada 150 m, en un carril al azar
+function monedasDeCarretera(cfg, carretera, carriles) {
+  const puntos = [];
+  for (let z = -100; z > -cfg.meta + 100; z -= 150) {
+    const u = carriles[Math.floor(Math.random() * 4)];
+    for (let j = 0; j < 5; j++) puntos.push({ x: u, z: z - j * 7, mx: u + carretera.centro(z - j * 7) });
+  }
+  return puntos;
+}
+
+class Monedas {
+  // puntos: [{ x, z, mx }]  (igual que las cajas)
+  constructor(escena, puntos) {
+    const geo = new THREE.CylinderGeometry(0.7, 0.7, 0.16, 16);
+    geo.rotateX(Math.PI / 2); // la moneda se ve de frente
+    const mat = new THREE.MeshLambertMaterial({ color: 0xffc800, emissive: 0x7a5a00 });
+    this.lista = puntos.map(p => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(p.mx === undefined ? p.x : p.mx, 1.3, p.z);
+      escena.add(m);
+      return { m, x: p.x, z: p.z, cogida: false };
+    });
+  }
+
+  // Devuelve cuántas monedas ha recogido el coche en este fotograma
+  actualizar(dt, tiempo, coche, puedeRecoger) {
+    let recogidas = 0;
+    for (const c of this.lista) {
+      if (c.cogida) continue;
+      c.m.rotation.y += dt * 4;
+      if (puedeRecoger && Math.abs(coche.x - c.x) < MONEDA_RADIO && Math.abs(coche.z - c.z) < MONEDA_RADIO && Math.hypot(coche.x - c.x, coche.z - c.z) < MONEDA_RADIO) {
+        c.cogida = true;
+        c.m.visible = false;
+        recogidas++;
+      }
+    }
+    return recogidas;
+  }
+}
+
+// ===== js/coche/tienda.js =====
+// Monedas y piezas compradas. Se guardan en el navegador (localStorage).
+
+const CLAVE_TIENDA = 'speedrush.tienda';
+
+function leerTienda() {
+  try {
+    const t = JSON.parse(localStorage.getItem(CLAVE_TIENDA) || '{}');
+    return { monedas: Math.max(0, Math.floor(Number(t.monedas) || 0)), comprados: Array.isArray(t.comprados) ? t.comprados.filter(x => typeof x === 'string') : [] };
+  } catch (e) { return { monedas: 0, comprados: [] }; }
+}
+
+function guardarTienda(t) {
+  try { localStorage.setItem(CLAVE_TIENDA, JSON.stringify(t)); } catch (e) { /* sin guardado */ }
+}
+
+const totalMonedas = () => leerTienda().monedas;
+
+function sumarMonedas(n) {
+  const t = leerTienda();
+  t.monedas += Math.max(0, Math.floor(n));
+  guardarTienda(t);
+  return t.monedas;
+}
+
+// 0 = gratis
+const precioDe = (clave, valor) => (PRECIOS[clave] && PRECIOS[clave][valor]) || 0;
+
+function estaDesbloqueado(clave, valor) {
+  return precioDe(clave, valor) === 0 || leerTienda().comprados.includes(clave + ':' + valor);
+}
+
+// Intenta comprar una pieza: devuelve { ok, falta } (falta = monedas que te faltan)
+function comprar(clave, valor) {
+  const t = leerTienda(), precio = precioDe(clave, valor);
+  if (estaDesbloqueado(clave, valor)) return { ok: true, falta: 0 };
+  if (t.monedas < precio) return { ok: false, falta: precio - t.monedas };
+  t.monedas -= precio;
+  t.comprados.push(clave + ':' + valor);
+  guardarTienda(t);
+  return { ok: true, falta: 0 };
+}
+
 // ===== js/circuitos/pista.js =====
 // Geometría de un circuito cerrado: puntos a lo largo de la pista, mallas 3D y consultas
 // ("¿dónde estoy respecto a la pista?"). El resto del juego solo usa estos métodos.
@@ -1461,6 +1839,50 @@ const CIRCUITOS = [
   },
 ];
 
+// ----- Paisajes nuevos: urbano, noche, tormenta, lluvia y fuego -----
+// Cada uno tiene su propia forma irregular (la dificultad "Difícil"), hecha dando la vuelta a otros circuitos.
+// Campos de ambiente: luz = luz ambiente y del sol · niebla = [cerca, lejos] · clima = efecto del tiempo · noche = faros y estrellas · roca = aspecto de las rocas que caen
+const variante = (puntos, { espejo = false, grados = 0 } = {}) => {
+  const a = grados * Math.PI / 180;
+  return puntos.map(([x, z]) => {
+    const px = espejo ? -x : x;
+    return [Math.round(px * Math.cos(a) - z * Math.sin(a)), Math.round(px * Math.sin(a) + z * Math.cos(a))];
+  });
+};
+const [DUNAS, SIERRA, LAGO] = CIRCUITOS;
+const nuevo = (id, base, datos) => ({ id, nombre: base + ' · Difícil', base, dificultad: 'Difícil', vueltas: 3, ancho: 16, nieve: false, ...datos });
+CIRCUITOS.push(
+  nuevo(101, 'Urbano', {
+    tema: 'autopista', grip: 8, cielo: 0x9db8d6, suelo: 0x7b7f86, asfalto: 0x2b2d31, semilla: 77, obstaculos: 18, barrancos: [],
+    puntos: variante(LAGO.puntos, { espejo: true }),
+  }),
+  nuevo(102, 'Noche', {
+    tema: 'noche', grip: 7, cielo: 0x04060d, suelo: 0x10151c, asfalto: 0x23262c, semilla: 88, obstaculos: 18, noche: true,
+    luz: { cielo: 0x4a5a8a, suelo: 0x0b0d14, intensidad: 0.7, sol: 0.45, solColor: 0x9fb2ff }, niebla: [30, 180],
+    barrancos: [{ desde: 0.2, hasta: 0.3, lado: 1 }, { desde: 0.6, hasta: 0.72, lado: -1 }],
+    puntos: variante(SIERRA.puntos, { grados: 90 }),
+  }),
+  nuevo(103, 'Tormenta', {
+    tema: 'montana', grip: 4.5, cielo: 0x20262e, suelo: 0x2f4a2f, asfalto: 0x2a2c30, semilla: 99, obstaculos: 20, clima: 'tormenta',
+    luz: { cielo: 0xb8c4d0, suelo: 0x555555, intensidad: 0.8, sol: 0.7, solColor: 0xaabbcc }, niebla: [40, 190],
+    barrancos: [{ desde: 0.5, hasta: 0.62, lado: -1 }],
+    puntos: variante(DUNAS.puntos, { espejo: true, grados: 30 }),
+  }),
+  nuevo(104, 'Lluvia', {
+    tema: 'montana', grip: 5.5, cielo: 0x6c7a89, suelo: 0x3f5f3a, asfalto: 0x34363a, semilla: 110, obstaculos: 16, clima: 'lluvia',
+    luz: { cielo: 0xdde6ee, suelo: 0x778877, intensidad: 0.95, sol: 0.9, solColor: 0xdddddd }, niebla: [60, 230],
+    barrancos: [{ desde: 0.15, hasta: 0.27, lado: -1 }, { desde: 0.7, hasta: 0.82, lado: 1 }],
+    puntos: variante(SIERRA.puntos, { espejo: true }),
+  }),
+  nuevo(105, 'Fuego', {
+    tema: 'fuego', grip: 7, cielo: 0x3a0f08, suelo: 0x241714, asfalto: 0x232323, semilla: 121, obstaculos: 20, clima: 'brasas',
+    luz: { cielo: 0xff7a45, suelo: 0x331100, intensidad: 0.9, sol: 0.9, solColor: 0xff9966 }, niebla: [60, 230],
+    roca: { color: 0xe2501a, emissive: 0xaa2a00 },
+    barrancos: [{ desde: 0.3, hasta: 0.42, lado: 1 }, { desde: 0.8, hasta: 0.9, lado: -1 }],
+    puntos: variante(LAGO.puntos, { grados: 180, espejo: true }),
+  }),
+);
+
 // ----- Dificultades -----
 // Cada circuito con vueltas (Dunas, Sierra, Lago helado) existe en 4 dificultades. Lo que cambia es la forma de la pista.
 // Difícil es la forma irregular de arriba. Las otras tres se dibujan con [grados, metros desde el centro]:
@@ -1500,7 +1922,8 @@ const ROCA_PRIMERA = 8;     // no cae nada en los primeros segundos de carrera
 
 class Rocas {
   // intervalo: segundos entre rocas (más pequeño = más difícil)
-  constructor(escena, pista, intervalo, semilla) {
+  // estilo: { color, emissive } de la roca (en el circuito de fuego son meteoritos al rojo vivo)
+  constructor(escena, pista, intervalo, semilla, estilo = {}) {
     this.escena = escena;
     this.pista = pista;
     this.intervalo = intervalo;
@@ -1510,7 +1933,7 @@ class Rocas {
     this.alAvisar = () => {};     // se llama cuando aparece un aviso (roca)
     this.alAterrizar = () => {};  // se llama cuando una roca toca el suelo (roca)
     this.geoRoca = new THREE.DodecahedronGeometry(ROCA_RADIO, 0);
-    this.matRoca = new THREE.MeshLambertMaterial({ color: 0x7a6a55, flatShading: true });
+    this.matRoca = new THREE.MeshLambertMaterial({ color: estilo.color || 0x7a6a55, emissive: estilo.emissive || 0x000000, flatShading: true });
     this.geoAviso = new THREE.CircleGeometry(ROCA_RADIO + 1.2, 24);
   }
 
@@ -1652,6 +2075,9 @@ function ocultarMensaje() {
 // Objeto que llevas (vacío = ninguno)
 function mostrarObjeto(texto) { $('objeto').textContent = texto; }
 
+// Monedas que tienes (arriba a la izquierda)
+function mostrarMonedas(n) { $('monedas').textContent = '🪙 ' + n; }
+
 // Aviso corto en pantalla (se borra solo)
 let temporizadorAlerta = null;
 function mostrarAlerta(texto) {
@@ -1686,13 +2112,25 @@ class Partida {
     this.escenario = new Escenario(this.escena, cfg, this.carretera);
     this.trafico = new Trafico(this.escena, cfg, this.carretera);
 
+    // Tiempo y ambiente: lluvia, tormenta (relámpagos), brasas y noche
+    this.clima = cfg.clima === 'brasas' ? new Brasas(this.escena)
+      : cfg.clima ? new Lluvia(this.escena, cfg.clima === 'tormenta' ? 1100 : 600) : null;
+    this.tRelampago = cfg.clima === 'tormenta' ? 5 + Math.random() * 6 : null;
+    this.flash = 0;
+    this.truenoEn = null;
+    if (cfg.clima === 'lluvia' || cfg.clima === 'tormenta') sonido.lluvia(cfg.clima === 'tormenta' ? 0.12 : 0.07);
+    this.cielo = cfg.noche ? new CieloNocturno(this.escena) : null;
+
     this.coche = new Coche(cfg.grip, pers);
+    if (cfg.noche) ponerFarosCoche(this.coche.modelo);
     this.coche.centrar = true;
     this.coche.carretera = this.carretera;
     this.coche.reiniciar(2, 0);
     this.escena.add(this.coche.modelo);
 
     this.cajas = new Cajas(this.escena, cajasDeCarretera(cfg, this.carretera, CARRILES));
+    this.monedas = new Monedas(this.escena, monedasDeCarretera(cfg, this.carretera, CARRILES));
+    mostrarMonedas(totalMonedas());
     this.poderes = new Poderes(this.coche.modelo);
     this.vidas = VIDAS;
     this.tiempo = 0;
@@ -1709,7 +2147,7 @@ class Partida {
     ocultarMensaje();
   }
 
-  destruir() { this.quitarOyente(); sonido.motorParar(); this.poderes.limpiar(); }
+  destruir() { this.quitarOyente(); sonido.motorParar(); sonido.lluvia(0); this.poderes.limpiar(); }
 
   // ---------- Bucle ----------
   actualizar(dt) {
@@ -1723,12 +2161,29 @@ class Partida {
     this.trafico.actualizar(dt, this.coche.z, this.coche.x);
     this.escenario.actualizar(this.coche.z, dt, this.coche.modelo.position.x);
     this.actualizarPiezas(dt);
+    this.actualizarAmbiente(dt);
     this.moverCamara(dt);
     actualizarHud({
       tiempo: this.tiempo, vidas: this.vidas, vidasMax: VIDAS,
       kmh: Math.abs(this.coche.vf) * 3.6, turbo: this.coche.energia,
       dist: Math.min(-this.coche.z, this.cfg.meta), meta: this.cfg.meta,
     });
+  }
+
+  // Lluvia, brasas, estrellas y relámpagos siguen al coche
+  actualizarAmbiente(dt) {
+    const c = this.coche, x = c.modelo.position.x;
+    if (this.clima) this.clima.actualizar(dt, x, c.z);
+    if (this.cielo) this.cielo.actualizar(x, c.z);
+    if (this.tRelampago === null || this.estado === 'pausa') return;
+    if ((this.tRelampago -= dt) <= 0) {
+      this.tRelampago = 6 + Math.random() * 9;
+      this.flash = 0.18;
+      this.truenoEn = 0.4 + Math.random() * 1.2;
+    }
+    if (this.flash > 0) this.flash -= dt;
+    this.escenario.luzAmbiente.intensity = this.escenario.intensidadBase + (this.flash > 0 ? 2.6 : 0);
+    if (this.truenoEn !== null && (this.truenoEn -= dt) <= 0) { this.truenoEn = null; sonido.trueno(); }
   }
 
   contar(dt) {
@@ -1768,6 +2223,8 @@ class Partida {
       return;
     }
     if (this.cajas.actualizar(dt, this.tiempo, c, true)) this.poderes.recoger(['escudo', 'turbo', 'rayo']);
+    const nm = this.monedas.actualizar(dt, this.tiempo, c, true);
+    if (nm) { mostrarMonedas(sumarMonedas(nm)); sonido.moneda(); }
     if (-c.z >= this.cfg.meta) this.ganar();
   }
 
@@ -1832,7 +2289,9 @@ class Partida {
   gameOver() {
     this.estado = 'fin';
     sonido.derrota();
-    mostrarMensaje(`<h1>GAME OVER</h1><p>Distancia: ${Math.round(-this.coche.z)} m</p>`, [
+    const premio = Math.floor(-this.coche.z / 100); // 1 moneda por cada 100 m recorridos
+    mostrarMonedas(sumarMonedas(premio));
+    mostrarMensaje(`<h1>GAME OVER</h1><p>Distancia: ${Math.round(-this.coche.z)} m</p><p>+${premio} 🪙 por la distancia</p>`, [
       { texto: 'Reintentar', alClick: () => this.reiniciar() },
       { texto: 'Menú', alClick: () => this.salir() },
     ]);
@@ -1842,11 +2301,12 @@ class Partida {
     this.estado = 'fin';
     sonido.victoria();
     const r = registrarVictoria(this.cfg.id, this.tiempo, NIVELES.length);
+    mostrarMonedas(sumarMonedas(30)); // premio por llegar a meta
     const botones = [];
     if (this.siguiente) botones.push({ texto: 'Siguiente nivel', alClick: () => this.siguiente() });
     botones.push({ texto: 'Reintentar', alClick: () => this.reiniciar() }, { texto: 'Menú', alClick: () => this.salir() });
     const record = r.record ? '🏆 ¡Nuevo récord!' : 'Mejor: ' + formatoTiempo(r.mejor, 3);
-    mostrarMensaje(`<h1>¡META!</h1><p>Tiempo: ${formatoTiempo(this.tiempo, 3)}</p><p>${record}</p>`, botones);
+    mostrarMensaje(`<h1>¡META!</h1><p>Tiempo: ${formatoTiempo(this.tiempo, 3)}</p><p>${record}</p><p>+30 🪙 por llegar a meta</p>`, botones);
   }
 
   // ---------- Pausa (Esc) ----------
@@ -2324,24 +2784,40 @@ class Carrera {
     this.menuAbierto = false;
 
     this.escena = new THREE.Scene();
+    // Ambiente del circuito: cielo, niebla y luces (cada paisaje puede cambiarlos)
+    const L = cfg.luz || { cielo: 0xffffff, suelo: 0x998866, intensidad: 1.0, sol: 1.4, solColor: 0xffffff };
     this.escena.background = new THREE.Color(cfg.cielo);
-    this.escena.fog = new THREE.Fog(cfg.cielo, 80, 260);
-    this.escena.add(new THREE.HemisphereLight(0xffffff, 0x998866, 1.0));
-    const sol = new THREE.DirectionalLight(0xffffff, 1.4);
+    this.escena.fog = new THREE.Fog(cfg.cielo, ...(cfg.niebla || [80, 260]));
+    this.luzAmbiente = new THREE.HemisphereLight(L.cielo, L.suelo, L.intensidad);
+    this.escena.add(this.luzAmbiente);
+    const sol = new THREE.DirectionalLight(L.solColor || 0xffffff, L.sol);
     sol.position.set(30, 60, 20);
     this.escena.add(sol);
+    this.intensidadBase = L.intensidad;
 
     this.pista = new Pista(cfg);
     this.pista.construir(this.escena);
     this.piezas = new Piezas(this.escena);
     this.nieve = cfg.nieve ? new Nieve(this.escena) : null;
+    // Tiempo: lluvia, tormenta (lluvia fuerte con relámpagos) o brasas
+    this.clima = cfg.clima === 'brasas' ? new Brasas(this.escena)
+      : cfg.clima ? new Lluvia(this.escena, cfg.clima === 'tormenta' ? 1100 : 600) : null;
+    this.tRelampago = cfg.clima === 'tormenta' ? 5 + Math.random() * 6 : null; // segundos hasta el próximo relámpago
+    this.flash = 0;
+    this.truenoEn = null;
+    if (cfg.clima === 'lluvia' || cfg.clima === 'tormenta') sonido.lluvia(cfg.clima === 'tormenta' ? 0.12 : 0.07);
+    this.cielo = cfg.noche ? new CieloNocturno(this.escena) : null;
     this.coche = new Coche(cfg.grip, pers);
     this.escena.add(this.coche.modelo);
+    if (cfg.noche) this.ponerFaros(this.coche.modelo); // de noche el coche lleva faros
     Object.assign(this.coche.aj, AJUSTES_CIRCUITO); // gira más y va algo más lento que en autopista
-    this.rocas = new Rocas(this.escena, this.pista, INTERVALO_ROCAS[cfg.dificultad] || 7, cfg.semilla + 99);
+    this.rocas = new Rocas(this.escena, this.pista, INTERVALO_ROCAS[cfg.dificultad] || 7, cfg.semilla + 99, cfg.roca);
     this.rocas.alAvisar = () => sonido.aviso();
     this.rocas.alAterrizar = roca => this.golpeRoca(roca);
     this.cajas = new Cajas(this.escena, cajasDePista(this.pista));
+    this.monedas = new Monedas(this.escena, monedasDePista(this.pista));
+    this.premio = 0;      // monedas que ganas al llegar a meta
+    mostrarMonedas(totalMonedas());
     this.poderes = new Poderes(this.coche.modelo);
     this.lentoIA = 0;     // segundos que los rivales del ordenador van frenados por tu rayo
     if (red) red.alRayo = () => this.poderes.frenar(); // otro jugador te lanza un rayo
@@ -2370,7 +2846,7 @@ class Carrera {
     ocultarMensaje();
   }
 
-  destruir() { this.quitarOyente(); sonido.motorParar(); this.poderes.limpiar(); if (this.red) this.red.alRayo = () => {}; }
+  destruir() { this.quitarOyente(); sonido.motorParar(); sonido.lluvia(0); this.poderes.limpiar(); if (this.red) this.red.alRayo = () => {}; }
 
   crearRivales(n, slotJ, pers) {
     const slots = [0, 1, 2, 3, 4, 5, 6, 7].filter(s => s !== slotJ);
@@ -2452,7 +2928,7 @@ class Carrera {
   mostrarResultados() {
     const filas = this.clasificacion().map((f, i) =>
       `<tr class="${f.propio ? 'yo' : ''}"><td>${i + 1}º</td><td>${escapar(f.nombre)}</td><td>${f.fin !== null ? formatoTiempo(f.fin, 3) : 'en carrera'}</td></tr>`).join('');
-    mostrarMensaje(`<h1>¡Carrera terminada!</h1><table class="tabla"><tr><th>Pos</th><th>Piloto</th><th>Tiempo</th></tr>${filas}</table>`, [
+    mostrarMensaje(`<h1>¡Carrera terminada!</h1><p>+${this.premio} 🪙 por llegar a meta</p><table class="tabla"><tr><th>Pos</th><th>Piloto</th><th>Tiempo</th></tr>${filas}</table>`, [
       { texto: this.red ? 'Volver a la sala' : 'Otra carrera', alClick: () => this.reiniciar() },
       { texto: this.red ? 'Salir de la sala' : 'Menú', alClick: () => this.salir() },
     ]);
@@ -2485,6 +2961,9 @@ class Carrera {
 
     this.piezas.actualizar(dt);
     if (this.nieve) this.nieve.actualizar(dt, c.x, c.z);
+    if (this.clima) this.clima.actualizar(dt, c.x, c.z);
+    if (this.cielo) this.cielo.actualizar(c.x, c.z);
+    this.actualizarTormenta(dt);
     this.moverCamara(dt);
     actualizarHudCarrera({
       tiempo: this.tFinal === null ? this.tiempo : this.tFinal, kmh: Math.abs(c.vf) * 3.6, turbo: c.energia,
@@ -2533,6 +3012,8 @@ class Carrera {
     } else if (this.poderes.protegido(dt)) { /* con escudo atraviesas los obstáculos */
     } else this.chocarObstaculos();
     if (this.cajas.actualizar(dt, this.tiempo, c, true)) this.recogerObjeto();
+    const nm = this.monedas.actualizar(dt, this.tiempo, c, true);
+    if (nm) { mostrarMonedas(sumarMonedas(nm)); sonido.moneda(); }
   }
 
   // ---------- Objetos ----------
@@ -2580,6 +3061,29 @@ class Carrera {
         c.vx *= 0.8; c.vz *= 0.8;
       }
     }
+  }
+
+  // Faros del coche: un foco que ilumina la pista por delante
+  ponerFaros(modelo) {
+    const foco = new THREE.SpotLight(0xfff2cc, 2.4, 110, 0.55, 0.5);
+    foco.position.set(0, 1.3, -1.5);
+    const objetivo = new THREE.Object3D();
+    objetivo.position.set(0, 0, -30);
+    modelo.add(foco, objetivo);
+    foco.target = objetivo;
+  }
+
+  // Relámpagos: un destello blanco y, un momento después, el trueno
+  actualizarTormenta(dt) {
+    if (this.tRelampago === null) return;
+    if ((this.tRelampago -= dt) <= 0) {
+      this.tRelampago = 6 + Math.random() * 9;
+      this.flash = 0.18;
+      this.truenoEn = 0.4 + Math.random() * 1.2;
+    }
+    if (this.flash > 0) this.flash -= dt;
+    this.luzAmbiente.intensity = this.intensidadBase + (this.flash > 0 ? 2.6 : 0);
+    if (this.truenoEn !== null && (this.truenoEn -= dt) <= 0) { this.truenoEn = null; sonido.trueno(); }
   }
 
   // Una roca toca el suelo: si cae encima de un coche, el jugador se destruye y los rivales pierden velocidad
@@ -2661,6 +3165,8 @@ class Carrera {
     this.estado = 'fin';
     this.tFinal = this.tiempo;
     sonido.victoria();
+    this.premio = [40, 25, 15][this.posicion() - 1] || 8; // premio según tu posición al llegar
+    mostrarMonedas(sumarMonedas(this.premio));
     if (this.red) this.red.enviarFin(this.tiempo);
     this.mostrarResultados();
   }
@@ -2820,6 +3326,11 @@ class Garaje {
     p.innerHTML = '';
     p.style.display = 'flex';
     p.append(el('h2', '', 'Garaje'));
+    const saldo = el('div', 'saldo');
+    const aviso = el('div', 'aviso');
+    const verSaldo = () => { saldo.textContent = '🪙 ' + totalMonedas() + ' monedas'; };
+    verSaldo();
+    p.append(saldo, aviso);
 
     p.append(el('label', '', 'Nombre del piloto'));
     const nombre = el('input');
@@ -2835,15 +3346,44 @@ class Garaje {
       p.append(el('label', '', titulo));
       const fila = el('div', 'fila');
       for (const v of OPCIONES[clave]) {
+        const precio = precioDe(clave, v);
         const b = el('button', esColor ? 'muestra' : 'ficha', esColor ? '' : ETIQUETAS[v]);
         if (esColor) b.style.background = v;
         b.dataset.clave = clave;
         b.dataset.v = v;
-        b.onclick = () => { this.pers[clave] = v; guardarPers(this.pers); this.reconstruir(); marcar(); };
+        const ponerCandado = () => { // piezas de pago: candado y precio hasta que se compran
+          const cerrado = !estaDesbloqueado(clave, v);
+          b.classList.toggle('bloq', cerrado);
+          if (esColor) b.textContent = cerrado ? '🔒' : '';
+          else b.textContent = ETIQUETAS[v] + (cerrado ? ' 🔒 ' + precio + '🪙' : '');
+          b.title = cerrado ? 'Cuesta ' + precio + ' monedas' : '';
+        };
+        if (precio) ponerCandado();
+        b.onclick = () => {
+          if (!estaDesbloqueado(clave, v)) { // comprar
+            const r = comprar(clave, v);
+            if (!r.ok) { aviso.textContent = 'Te faltan ' + r.falta + ' 🪙 para comprarlo (cuesta ' + precio + '). ¡Sigue corriendo!'; return; }
+            aviso.textContent = '¡Comprado! 🎉';
+            ponerCandado();
+            verSaldo();
+          } else aviso.textContent = '';
+          this.pers[clave] = v; guardarPers(this.pers); this.reconstruir(); marcar();
+        };
         fila.append(b);
       }
       p.append(fila);
     };
+    grupo('Modelo de coche', 'coche', false);
+    const ficha = el('div', 'estadisticas'); // lo que da cada modelo
+    const verFicha = () => {
+      const C = COCHES[this.pers.coche] || COCHES.equilibrado, e = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+      ficha.innerHTML = '';
+      ficha.append(el('div', '', C.desc));
+      ['Velocidad', 'Aceleración', 'Giro', 'Agarre'].forEach((t, k) => ficha.append(el('div', '', t + '  ' + e(C.pts[k]))));
+    };
+    verFicha();
+    p.append(ficha);
+    p.querySelectorAll('button[data-clave="coche"]').forEach(b => b.addEventListener('click', verFicha));
     grupo('Color de la carrocería', 'carroceria', true);
     grupo('Ruedas', 'ruedaModelo', false);
     grupo('Color de las llantas', 'ruedaColor', true);
@@ -2903,7 +3443,7 @@ function menuPrincipal() {
   pararJuego();
   cerrarSala();
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 8 · cajas con objetos en todos los modos</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 13 · urbano, noche, lluvia, tormenta y fuego también en solitario</p>', [
     { texto: 'Solitario', alClick: menuNiveles },
     { texto: 'Multijugador', alClick: menuMultijugador },
     { texto: 'Garaje', alClick: abrirGaraje },

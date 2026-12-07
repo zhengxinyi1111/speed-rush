@@ -935,6 +935,8 @@ class Sonido {
 
   pitido(final) { final ? (this.tono(880, 0.55, 'square', 0.22), this.tono(1320, 0.55, 'square', 0.12)) : this.tono(440, 0.2, 'square', 0.22); }
   punto() { this.tono(880, 0.12, 'triangle', 0.3); this.tono(1318, 0.25, 'triangle', 0.3, null, 0.1); }
+  aviso() { this.tono(660, 0.09, 'square', 0.12); this.tono(660, 0.09, 'square', 0.12, null, 0.16); }
+  roca() { this.soplido(0.5, 1200, 60, 0.7); this.tono(70, 0.4, 'sine', 0.5, 30); }
   turbo() { this.soplido(0.7, 500, 6000, 0.35); this.tono(180, 0.6, 'sawtooth', 0.12, 700); }
   choque() { this.soplido(0.8, 3000, 80, 0.8); this.tono(110, 0.5, 'sawtooth', 0.4, 35); }
   golpe() { if (!this.ctx || this.ctx.currentTime < (this.tGolpe || 0)) return; this.tGolpe = this.ctx.currentTime + 0.25; this.soplido(0.18, 1500, 150, 0.35); }
@@ -1258,22 +1260,24 @@ class Pista {
 }
 
 // ===== js/circuitos/circuitos.js =====
-// Los 3 circuitos. "puntos" son las curvas de control (x, z en metros) y la pista pasa suave por ellos.
+// Los circuitos. "puntos" son las curvas de control (x, z en metros) y la pista pasa suave por ellos.
 // barrancos: tramos (0 a 1 = vuelta completa) con precipicio a un lado (lado: 1 derecha, -1 izquierda).
+const DIFICULTADES = ['Fácil', 'Medio', 'Difícil', 'Experto'];
+
 const CIRCUITOS = [
   {
-    id: 1, nombre: 'Dunas', tema: 'desierto', vueltas: 3, ancho: 16, grip: 8,
+    id: 1, nombre: 'Dunas · Difícil', base: 'Dunas', dificultad: 'Difícil', tema: 'desierto', vueltas: 3, ancho: 16, grip: 8,
     cielo: 0x9fd8f0, suelo: 0xe6c27a, asfalto: 0x3a3a3a, nieve: false, semilla: 11, obstaculos: 14, barrancos: [],
     puntos: [[0, -250], [180, -230], [290, -110], [290, 60], [180, 170], [40, 150], [-60, 230], [-210, 200], [-290, 60], [-250, -120], [-130, -230]],
   },
   {
-    id: 2, nombre: 'Sierra', tema: 'montana', vueltas: 3, ancho: 16, grip: 7,
+    id: 2, nombre: 'Sierra · Difícil', base: 'Sierra', dificultad: 'Difícil', tema: 'montana', vueltas: 3, ancho: 16, grip: 7,
     cielo: 0xa8c8e0, suelo: 0x4f7a3a, asfalto: 0x3a3a3a, nieve: false, semilla: 22, obstaculos: 16,
     barrancos: [{ desde: 0.10, hasta: 0.22, lado: 1 }, { desde: 0.45, hasta: 0.58, lado: -1 }, { desde: 0.78, hasta: 0.90, lado: 1 }],
     puntos: [[0, -260], [150, -250], [250, -170], [230, -60], [100, 0], [220, 90], [250, 200], [130, 260], [-20, 200], [-120, 260], [-260, 200], [-300, 60], [-200, -30], [-290, -130], [-180, -230]],
   },
   {
-    id: 3, nombre: 'Lago helado', tema: 'nieve', vueltas: 3, ancho: 16, grip: 3,
+    id: 3, nombre: 'Lago helado · Difícil', base: 'Lago helado', dificultad: 'Difícil', tema: 'nieve', vueltas: 3, ancho: 16, grip: 3,
     cielo: 0xcfd9e6, suelo: 0xf2f6fa, asfalto: 0x555a63, nieve: true, semilla: 33, obstaculos: 16, barrancos: [],
     puntos: [[0, -240], [170, -240], [290, -150], [300, 0], [220, 120], [260, 230], [100, 280], [-60, 230], [-100, 100], [-240, 60], [-300, -70], [-220, -190]],
   },
@@ -1296,6 +1300,109 @@ const CIRCUITOS = [
     puntos: [[0, 0], [0, -220], [-120, -420], [-130, -640], [0, -820], [150, -980], [170, -1200], [60, -1400], [-100, -1560], [-120, -1780], [0, -1960], [130, -2100]],
   },
 ];
+
+// ----- Dificultades -----
+// Cada circuito con vueltas (Dunas, Sierra, Lago helado) existe en 4 dificultades. Lo que cambia es la forma de la pista.
+// Difícil es la forma irregular de arriba. Las otras tres se dibujan con [grados, metros desde el centro]:
+const polar = lista => lista.map(([g, r]) => [Math.round(r * Math.sin(g * Math.PI / 180)), Math.round(-r * Math.cos(g * Math.PI / 180))]);
+const FORMAS = {
+  // Fácil: un círculo
+  'Fácil': polar([0, 36, 72, 108, 144, 180, 216, 252, 288, 324].map(g => [g, 240])),
+  // Medio: un círculo con un "bollo" hacia fuera
+  'Medio': polar([[0, 230], [30, 230], [60, 230], [90, 235], [120, 240], [150, 260], [175, 310], [200, 340], [225, 310], [250, 255], [280, 235], [310, 230], [340, 230]]),
+  // Experto: muchas curvas cerradas seguidas
+  'Experto': polar([[0, 270], [22, 270], [45, 210], [65, 165], [88, 175], [110, 250], [135, 300], [158, 260], [180, 185], [200, 170], [222, 200], [245, 290], [270, 300], [295, 230], [315, 170], [335, 200], [350, 250]]),
+};
+const PROPORCION_OBSTACULOS = { 'Fácil': 0.5, 'Medio': 0.75, 'Experto': 1.25 }; // proporción respecto a Difícil
+
+let siguienteId = 7;
+for (const dificultad of ['Fácil', 'Medio', 'Experto']) {
+  for (const base of CIRCUITOS.filter(c => c.dificultad === 'Difícil')) {
+    CIRCUITOS.push({
+      ...base, id: siguienteId++, nombre: base.base + ' · ' + dificultad, dificultad,
+      puntos: FORMAS[dificultad], obstaculos: Math.round(base.obstaculos * PROPORCION_OBSTACULOS[dificultad]),
+      barrancos: dificultad === 'Fácil' ? [] : base.barrancos, semilla: base.semilla + siguienteId,
+    });
+  }
+}
+
+// ===== js/circuitos/rocas.js =====
+// Rocas que caen de golpe sobre la pista (de forma espontánea).
+// 1) aparece un círculo rojo en el suelo (aviso)  2) cae la roca  3) si te pilla debajo, el coche se destruye
+// 4) la roca se queda en el suelo unos segundos como obstáculo y luego desaparece.
+// Cada jugador tiene sus propias rocas: caen cerca de su coche y los demás no las ven.
+
+const ROCA_RADIO = 2;       // tamaño de la roca (m)
+const ROCA_AVISO = 1.4;     // segundos desde que sale el círculo rojo hasta que la roca toca el suelo
+const ROCA_CAIDA = 0.7;     // los últimos segundos del aviso, la roca va cayendo
+const ROCA_SUELO = 6;       // segundos que se queda en el suelo
+const ROCA_PRIMERA = 8;     // no cae nada en los primeros segundos de carrera
+
+class Rocas {
+  // intervalo: segundos entre rocas (más pequeño = más difícil)
+  constructor(escena, pista, intervalo, semilla) {
+    this.escena = escena;
+    this.pista = pista;
+    this.intervalo = intervalo;
+    this.rand = generador(semilla);
+    this.lista = [];
+    this.siguiente = ROCA_PRIMERA;
+    this.alAvisar = () => {};     // se llama cuando aparece un aviso (roca)
+    this.alAterrizar = () => {};  // se llama cuando una roca toca el suelo (roca)
+    this.geoRoca = new THREE.DodecahedronGeometry(ROCA_RADIO, 0);
+    this.matRoca = new THREE.MeshLambertMaterial({ color: 0x7a6a55, flatShading: true });
+    this.geoAviso = new THREE.CircleGeometry(ROCA_RADIO + 1.2, 24);
+  }
+
+  // objetivos: [{ idx, vf }] los coches cerca de los que pueden caer rocas (el primero es el jugador)
+  actualizar(dt, tiempo, activo, objetivos) {
+    if (activo && tiempo >= this.siguiente) {
+      this.siguiente = tiempo + this.intervalo * (0.7 + 0.6 * this.rand());
+      this.crear(this.elegir(objetivos));
+    }
+    for (let i = this.lista.length - 1; i >= 0; i--) {
+      const r = this.lista[i];
+      r.t += dt;
+      if (r.fase === 'aviso') {
+        const falta = ROCA_AVISO - r.t;
+        r.aviso.material.opacity = 0.35 + 0.25 * Math.sin(r.t * 14);
+        if (falta < ROCA_CAIDA) { r.m.visible = true; r.m.position.y = ROCA_RADIO * 0.8 + 45 * Math.pow(Math.max(0, falta) / ROCA_CAIDA, 2); }
+        r.m.rotation.x += dt * 3; r.m.rotation.z += dt * 2;
+        if (falta <= 0) { r.fase = 'suelo'; r.t = 0; this.escena.remove(r.aviso); r.m.position.y = ROCA_RADIO * 0.8; this.alAterrizar(r); }
+      } else if (r.t > ROCA_SUELO) {
+        r.m.scale.multiplyScalar(0.9);
+        if (r.t > ROCA_SUELO + 0.6) { this.escena.remove(r.m); this.lista.splice(i, 1); }
+      }
+    }
+  }
+
+  // Casi siempre cae cerca del jugador; a veces cerca de un rival
+  elegir(objetivos) {
+    const k = this.rand() < 0.7 ? 0 : Math.floor(this.rand() * objetivos.length);
+    return { ...objetivos[k], jugador: k === 0 };
+  }
+
+  crear(o) {
+    const P = this.pista, n = P.n, metros = P.largo / n;
+    const delante = Math.round((Math.max(10, o.vf) * ROCA_AVISO) / metros) + Math.floor(this.rand() * 6); // donde estará el coche cuando caiga
+    let i = o.idx + delante;
+    if (P.cerrado) i %= n; else if (i > n - 12) return; // en punto a punto no caen cerca de la meta
+    const lat = (this.rand() * 2 - 1) * (P.half - 2.5);
+    const x = P.px[i] - P.tz[i] * lat, z = P.pz[i] + P.tx[i] * lat;
+    const aviso = new THREE.Mesh(this.geoAviso, new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.5, depthWrite: false }));
+    aviso.rotation.x = -Math.PI / 2;
+    aviso.position.set(x, 0.25, z);
+    const m = new THREE.Mesh(this.geoRoca, this.matRoca);
+    m.position.set(x, 50, z);
+    m.visible = false;
+    this.escena.add(aviso, m);
+    this.lista.push({ x, z, r: ROCA_RADIO, i, lat, t: 0, fase: 'aviso', aviso, m });
+    if (o.jugador) this.alAvisar(this.lista[this.lista.length - 1]);
+  }
+
+  // Las rocas que ya están en el suelo cuentan como obstáculos (para el jugador y para la IA)
+  obstaculos() { return this.lista.filter(r => r.fase === 'suelo' && r.t < ROCA_SUELO); }
+}
 
 // ===== js/ui/minimapa.js =====
 // Minimapa: dibuja la forma del circuito y un punto por jugador (el tuyo, más grande).
@@ -1662,7 +1769,8 @@ class Rival {
 
     // 4) Si se queda atascado, lo recolocamos en la pista
     this.parado = v < 2 ? this.parado + dt : 0;
-    if (this.parado > 3) { c.reiniciar(P.px[this.idx], P.pz[this.idx], 8, P.yaw(this.idx)); this.parado = 0; }
+    // (se coloca unos metros más adelante, para no volver a quedar pegado al mismo obstáculo)
+    if (this.parado > 3) { const i = this.adelante(12); c.reiniciar(P.px[i], P.pz[i], 8, P.yaw(i)); this.parado = 0; }
   }
 }
 
@@ -2004,6 +2112,7 @@ class Remoto {
 // Estados: cuenta -> corriendo <-> muerto -> fin   (y pausa en cualquier momento)
 
 const T_REAPARECER = 2.2, T_INMUNE = 3;
+const INTERVALO_ROCAS = { 'Fácil': 12, 'Medio': 9, 'Difícil': 7, 'Experto': 5 }; // segundos entre rocas según la dificultad
 const V_CHOQUE = 22; // m/s (~80 km/h): más rápido que esto, un obstáculo destruye el coche
 
 class Carrera {
@@ -2034,6 +2143,10 @@ class Carrera {
     this.coche = new Coche(cfg.grip, pers);
     this.escena.add(this.coche.modelo);
     Object.assign(this.coche.aj, AJUSTES_CIRCUITO); // gira más y va algo más lento que en autopista
+    this.rocas = new Rocas(this.escena, this.pista, INTERVALO_ROCAS[cfg.dificultad] || 7, cfg.semilla + 99);
+    this.rocas.alAvisar = () => sonido.aviso();
+    this.rocas.alAterrizar = roca => this.golpeRoca(roca);
+    this.obst = this.pista.obstaculos; // obstáculos fijos + rocas caídas (se actualiza en cada fotograma)
     this.minimapa = new Minimapa(document.getElementById('minimapa'), this.pista);
 
     this.vuelta = 1;
@@ -2091,7 +2204,7 @@ class Carrera {
     const P = this.pista;
     for (const r of this.rivales) {
       const antes = r.fin;
-      r.actualizar(dt, P.obstaculos, this.tiempo);
+      r.actualizar(dt, this.obst, this.tiempo);
       const lat = P.lateral(r.idx, r.coche.x, r.coche.z);
       if (Math.abs(lat) > P.half - 0.8) this.muro(lat, Math.sign(lat), r.coche, r.idx);
       this.chocarObstaculos(r.coche, false); // los rivales solo rebotan
@@ -2161,6 +2274,8 @@ class Carrera {
     else if (this.estado === 'muerto') this.esperar(dt);
     else if (this.estado === 'fin') c.actualizar(dt, {});
     if (this.estado !== 'cuenta') {
+      this.rocas.actualizar(dt, this.tiempo, this.estado === 'corriendo', [{ idx: this.idx, vf: c.vf }, ...this.rivales.map(r => ({ idx: r.idx, vf: r.coche.vf }))]);
+      this.obst = this.pista.obstaculos.concat(this.rocas.obstaculos());
       this.tiempo += dt; // el reloj de la carrera sigue aunque estés destruido o hayas llegado
       this.moverRivales(dt);
     }
@@ -2233,7 +2348,7 @@ class Carrera {
 
   // Los obstáculos son círculos; el coche se aproxima con dos círculos (delante y detrás)
   chocarObstaculos(c = this.coche, jugador = true) {
-    for (const o of this.pista.obstaculos) {
+    for (const o of this.obst) {
       if (Math.abs(o.x - c.x) > 10 || Math.abs(o.z - c.z) > 10) continue;
       for (const k of [-1, 1]) {
         const cx = c.x - Math.sin(c.yaw) * k, cz = c.z - Math.cos(c.yaw) * k;
@@ -2247,6 +2362,14 @@ class Carrera {
         c.vx *= 0.8; c.vz *= 0.8;
       }
     }
+  }
+
+  // Una roca toca el suelo: si cae encima de un coche, el jugador se destruye y los rivales pierden velocidad
+  golpeRoca(roca) {
+    const c = this.coche, cerca = k => Math.hypot(k.x - roca.x, k.z - roca.z);
+    if (cerca(c) < 70) sonido.roca();
+    if (this.estado === 'corriendo' && this.invuln <= 0 && cerca(c) < roca.r + 1.6) this.morir(false);
+    for (const r of this.rivales) if (cerca(r.coche) < roca.r + 1.6) { r.coche.vx *= 0.2; r.coche.vz *= 0.2; }
   }
 
   // En punto a punto no hay vueltas: se muestran los metros que faltan
@@ -2537,7 +2660,7 @@ document.body.prepend(renderer.domElement);
 const camara = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 400);
 const garaje = new Garaje(renderer); // también hace de fondo del menú
 let partida = null, carrera = null, sala = null;
-let modo = 'menu', nivel = 0, circuito = 0, rivales = 3;
+let modo = 'menu', nivel = 0, circuito = 0, rivales = 3, rivalesIA = 3, practica = 3;
 let enEspera = false; // true mientras se ve la sala de espera (para refrescarla cuando entra o sale alguien)
 
 function poner(m, hud = 'solitario') { modo = m; document.body.dataset.modo = m; document.body.dataset.hud = hud; }
@@ -2639,7 +2762,18 @@ function menuMultijugador() {
   mostrarMensaje('<h1>Multijugador</h1>', [
     { texto: 'Crear sala', alClick: menuFormato },
     { texto: 'Unirse a una sala', alClick: () => menuUnirse() },
+    { texto: 'Jugar con la IA', alClick: menuIA },
     { texto: 'Volver', alClick: menuPrincipal },
+  ]);
+}
+
+// Jugar contra coches del ordenador (sin sala ni conexión)
+function menuIA() {
+  mostrarMensaje('<h1>Jugar con la IA</h1><p>Carrera contra coches del ordenador</p>', [
+    { texto: 'Coches de la IA: ' + rivalesIA, alClick: () => { rivalesIA = rivalesIA % 7 + 1; menuIA(); } },
+    { texto: 'Circuito con vueltas', alClick: () => menuCircuitos(false, true) },
+    { texto: 'Punto a punto', alClick: () => menuCircuitos(true, true) },
+    { texto: 'Volver', alClick: menuMultijugador },
   ]);
 }
 
@@ -2653,25 +2787,42 @@ function menuFormato() {
   ]);
 }
 
-function menuCircuitos(abierto) {
-  const rv = rivales ? rivales + (rivales > 1 ? ' rivales' : ' rival') + ' del ordenador (solo si estás solo en la sala)' : 'sin rivales del ordenador';
+function menuCircuitos(abierto, ia = false) {
+  const rv = ia ? rivalesIA + (rivalesIA > 1 ? ' coches' : ' coche') + ' de la IA' : rivales ? rivales + (rivales > 1 ? ' rivales' : ' rival') + ' del ordenador (solo si estás solo en la sala)' : 'sin rivales del ordenador';
+  // Con vueltas: se elige el paisaje (se muestra el "Difícil" de cada uno) y después la dificultad. Punto a punto: directo.
+  const lista = CIRCUITOS.filter(c => !!c.abierto === abierto && (abierto || c.dificultad === 'Difícil'));
   mostrarMensaje('<h1>Elige circuito</h1><p>' + (abierto ? 'De la salida a la meta' : '3 vueltas') + ' · ' + rv + '</p>', [
-    ...CIRCUITOS.filter(c => !!c.abierto === abierto).map(c => ({
-      texto: c.id + ' · ' + c.nombre,
-      alClick: () => {
-        circuito = CIRCUITOS.indexOf(c);
-        if (sala) { sala.cambiarCircuito(c.id); menuEspera(); } // ya hay sala: solo cambia el circuito
-        else crearSala();
-      },
+    ...lista.map(c => ({
+      texto: abierto ? c.id + ' · ' + c.nombre : c.base,
+      alClick: () => (abierto ? elegirCircuito(c, ia) : menuDificultad(c.base, ia)),
     })),
-    { texto: 'Volver', alClick: menuFormato },
+    { texto: 'Volver', alClick: ia ? menuIA : menuFormato },
   ]);
+}
+
+// Antes de empezar un circuito con vueltas: la forma de la pista decide lo difícil que es
+function menuDificultad(base, ia) {
+  const descripcion = { 'Fácil': 'un círculo', 'Medio': 'un círculo con un bollo', 'Difícil': 'forma irregular', 'Experto': 'muchas curvas cerradas' };
+  mostrarMensaje('<h1>' + escapar(base) + '</h1><p>Elige la dificultad del circuito</p>', [
+    ...DIFICULTADES.map(d => ({
+      texto: d + ' · ' + descripcion[d],
+      alClick: () => elegirCircuito(CIRCUITOS.find(c => c.base === base && c.dificultad === d), ia),
+    })),
+    { texto: 'Volver', alClick: () => menuCircuitos(false, ia) },
+  ]);
+}
+
+function elegirCircuito(c, ia) {
+  circuito = CIRCUITOS.indexOf(c);
+  if (ia) { practica = rivalesIA; jugarSinSala(); }
+  else if (sala) { sala.cambiarCircuito(c.id); menuEspera(); } // ya hay sala: solo cambia el circuito
+  else crearSala();
 }
 
 // puedeJugarSolo: si falla al crear la sala, se ofrece practicar sin conexión contra los coches del ordenador
 function errorRed(e, puedeJugarSolo = false) {
   const botones = [{ texto: 'Volver', alClick: menuMultijugador }];
-  if (puedeJugarSolo) botones.unshift({ texto: 'Jugar solo sin conexión', alClick: jugarSinSala });
+  if (puedeJugarSolo) botones.unshift({ texto: 'Jugar solo sin conexión', alClick: () => { practica = rivales; jugarSinSala(); } });
   mostrarMensaje('<h1>Sin conexión</h1><p>' + escapar(mensajeError(e)) + '</p>' +
     (puedeJugarSolo ? '<p>Mientras tanto puedes practicar este circuito solo.</p>' : ''), botones);
 }
@@ -2681,7 +2832,7 @@ function jugarSinSala() {
   enEspera = false;
   pararJuego();
   poner('juego', 'carrera');
-  carrera = new Carrera(CIRCUITOS[circuito], camara, jugarSinSala, menuPrincipal, cargarPers(), rivales, null);
+  carrera = new Carrera(CIRCUITOS[circuito], camara, jugarSinSala, menuPrincipal, cargarPers(), practica, null);
 }
 
 // Qué hacer cuando la sala avisa de algo (se usa igual para el anfitrión y para los invitados)

@@ -107,6 +107,13 @@ body[data-modo="juego"] #camara-btn { display: block; }
 #repeticion-btn { display: none; position: fixed; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 40; font: inherit; font-size: 17px; font-weight: bold; padding: 10px 18px; border: 2px solid #fff; border-radius: 12px; background: rgba(0,0,0,.75); color: #fff; cursor: pointer; }
 body:not([data-modo="juego"]) #repeticion-btn { display: none !important; }
 
+/* Opciones en horizontal: los botones van en fila (y saltan de línea si no caben); títulos, textos y tablas ocupan todo el ancho */
+#mensaje { flex-direction: row; flex-wrap: wrap; justify-content: center; align-content: center; align-items: center; gap: 12px 14px; padding: 12px 16px; }
+#mensaje > :not(button) { flex: 0 0 100%; max-width: 100%; }
+#mensaje > table { flex: 0 0 auto; margin: 0 auto; }
+#mensaje > input { flex: 0 0 auto; }
+#mensaje button { min-width: 150px; }
+
 #info { top: calc(14px + env(safe-area-inset-top, 0px)); }
 #progreso { top: calc(18px + env(safe-area-inset-top, 0px)); }
 
@@ -4727,7 +4734,7 @@ function pantallaInicio() {
   cerrarSala();
   modoJuego = '';
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 25 · sin números en punta a punta</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 26 · opciones en horizontal</p>', [
     { texto: 'Menú', alClick: menuLista },
   ]);
 }

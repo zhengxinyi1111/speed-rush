@@ -177,17 +177,19 @@ const CLAVE = 'speedrush.personalizacion';
 
 const DEFECTO = {
   coche: 'equilibrado', carroceria: '#d62828', ruedaModelo: 'clasica', ruedaColor: '#cccccc',
-  turboColor: '#3399ff', turboEstilo: 'llama', aleron: 'ninguno', nombre: 'Piloto',
+  turboColor: '#3399ff', turboEstilo: 'llama', aleron: 'ninguno', acabado: 'brillante', pegatina: 'ninguna', nombre: 'Piloto',
 };
 
 const OPCIONES = {
-  coche: ['equilibrado', 'veloz', 'agil', 'estable', 'super', 'hiper', 'berlina', 'electrico', 'clasico', 'furgoneta', 'todoterreno', 'formula'],
+  coche: ['equilibrado', 'veloz', 'agil', 'estable', 'super', 'hiper', 'berlina', 'electrico', 'clasico', 'furgoneta', 'todoterreno', 'formula', 'rayo', 'cumbre', 'cometa'],
   carroceria: ['#d62828', '#f77f00', '#fcbf49', '#2a9d8f', '#2a6fdb', '#8e44ad', '#f06595', '#eeeeee', '#222222', '#ffd700', '#00e5ff', '#39ff14', '#ff2d95'],
   ruedaModelo: ['clasica', 'deportiva', 'ancha', 'radios', 'turbina', 'gigantes', 'disco'],
   ruedaColor: ['#cccccc', '#ffd23f', '#d62828', '#2a6fdb', '#39ff14', '#111111', '#ff8c00', '#00e5ff', '#ff00cc', '#8e44ad', '#ffffff', '#b8860b'],
   turboColor: ['#3399ff', '#ff6a00', '#ff2d55', '#39ff14', '#c77dff', '#ffffff', '#ffd23f', '#00e5ff', '#ff00cc', '#a6ff00'],
   turboEstilo: ['llama', 'doble', 'estela', 'rayos', 'cometa', 'chispas', 'arcoiris'],
   aleron: ['ninguno', 'pequeno', 'grande', 'doble', 'torre'],
+  acabado: ['brillante', 'mate', 'metalizado', 'perlado'],
+  pegatina: ['ninguna', 'rayas', 'doble', 'lateral'],
 };
 
 const ETIQUETAS = {
@@ -200,13 +202,18 @@ const ETIQUETAS = {
   rayos: 'Rayos', cometa: 'Cometa', chispas: 'Chispas', arcoiris: 'Arcoíris',
   clasico: 'Clásico', furgoneta: 'Furgoneta', todoterreno: 'Todoterreno', formula: 'Fórmula',
   disco: 'Discos', doble: 'Doble', torre: 'Torre',
+  rayo: 'Rayo GT', cumbre: 'Cumbre 4x4', cometa: 'Cometa S',
+  brillante: 'Brillante', mate: 'Mate', metalizado: 'Metalizado', perlado: 'Perlado',
+  ninguna: 'Sin pegatina', rayas: 'Rayas', lateral: 'Franja lateral',
 };
 
 // Lo que cuestan en monedas las piezas que no son gratis (lo que no aparece aquí es gratis).
 const PRECIOS = {
-  coche: { clasico: 180, furgoneta: 120, todoterreno: 250, formula: 500 },
+  coche: { clasico: 180, furgoneta: 120, todoterreno: 250, formula: 500, rayo: 400, cumbre: 300, cometa: 500 },
   carroceria: { '#ffd700': 80, '#00e5ff': 50, '#39ff14': 50, '#ff2d95': 50 },
   aleron: { doble: 120, torre: 200 },
+  acabado: { metalizado: 100, perlado: 160 },
+  pegatina: { rayas: 60, doble: 80, lateral: 70 },
   ruedaModelo: { radios: 150, turbina: 200, gigantes: 250, disco: 90 },
   ruedaColor: { '#ff8c00': 40, '#00e5ff': 40, '#ff00cc': 40, '#8e44ad': 40, '#ffffff': 40, '#b8860b': 60 },
   turboColor: { '#ffd23f': 40, '#00e5ff': 40, '#ff00cc': 50, '#a6ff00': 50 },
@@ -227,6 +234,9 @@ const COCHES = {
   furgoneta: { desc: 'Grande y pesada, pero se agarra al suelo como nadie. Lenta de arrancar.', mod: { vel: 0.9, acel: 0.85, giro: 0.9, grip: 1.3 }, pts: [2, 2, 2, 5] },
   todoterreno: { desc: 'Alto y robusto: casi no patina en la nieve, la lluvia o el barro.', mod: { vel: 0.95, acel: 1, giro: 1, grip: 1.4 }, pts: [3, 3, 3, 5] },
   formula: { desc: 'Coche de carreras puro: el más rápido y ágil, pero muy sensible al volante.', mod: { vel: 1.15, acel: 1.2, giro: 1.1, grip: 1.0 }, pts: [5, 5, 4, 3] },
+  rayo: { desc: 'Deportivo de carrocería baja y techo curvo: muy rápido y con buena aceleración, pero agarra poco.', mod: { vel: 1.14, acel: 1.1, giro: 0.92, grip: 0.85 }, pts: [5, 4, 3, 2] },
+  cumbre: { desc: 'Todoterreno alto con baca: lento de punta, pero se agarra a cualquier suelo y arranca con fuerza.', mod: { vel: 0.97, acel: 1.1, giro: 1.02, grip: 1.4 }, pts: [3, 4, 3, 5] },
+  cometa: { desc: 'Gran turismo de capó largo: aceleración de vértigo y buen equilibrio en las curvas.', mod: { vel: 1.1, acel: 1.3, giro: 1, grip: 0.95 }, pts: [4, 5, 3, 3] },
   electrico: { desc: 'Silencioso y con una aceleración de vértigo, aunque llega a menos velocidad.', mod: { vel: 0.97, acel: 1.4, giro: 1.05, grip: 1.1 }, pts: [3, 5, 4, 4] },
 };
 
@@ -387,7 +397,120 @@ const MEDIDAS_COCHE = {
   electrico: { c: [2, 0.65, 4.4], cab: [1.75, 0.55, 2.6, 0.1], ruedas: [1.02, 1.55], atras: 2.0, luz: true },
 };
 
+// ---------- Coches con carrocería de verdad: el perfil se dibuja como una curva y se "extruye" a lo ancho ----------
+// El frente está en la x positiva del dibujo (luego se gira para que mire hacia -z, como los demás coches).
+const PERFILES = {
+  rayo: s => { // deportivo bajo con techo curvo
+    s.moveTo(-2.2, 0.4); s.lineTo(-2.2, 0.82); s.quadraticCurveTo(-2.1, 0.98, -1.7, 1.0);
+    s.bezierCurveTo(-1.2, 1.02, -0.9, 1.4, -0.3, 1.44); s.bezierCurveTo(0.2, 1.46, 0.6, 1.3, 0.95, 1.05);
+    s.bezierCurveTo(1.4, 0.95, 1.8, 0.88, 2.1, 0.78); s.quadraticCurveTo(2.28, 0.7, 2.27, 0.52); s.lineTo(2.2, 0.4); s.lineTo(-2.2, 0.4);
+  },
+  cumbre: s => { // todoterreno alto y cuadrado
+    s.moveTo(-2.1, 0.55); s.lineTo(-2.1, 1.45); s.quadraticCurveTo(-2.1, 1.62, -1.9, 1.64); s.lineTo(0.7, 1.64);
+    s.bezierCurveTo(1.0, 1.64, 1.2, 1.46, 1.35, 1.2); s.lineTo(2.05, 1.12); s.quadraticCurveTo(2.22, 1.1, 2.24, 0.95); s.lineTo(2.24, 0.55); s.lineTo(-2.1, 0.55);
+  },
+  cometa: s => { // gran turismo: capó largo y trasera inclinada
+    s.moveTo(-2.2, 0.4); s.lineTo(-2.2, 0.8); s.quadraticCurveTo(-2.15, 0.95, -1.8, 0.98);
+    s.bezierCurveTo(-1.3, 1.0, -0.9, 1.3, -0.2, 1.34); s.bezierCurveTo(0.2, 1.36, 0.55, 1.22, 0.85, 1.0);
+    s.bezierCurveTo(1.4, 0.92, 1.9, 0.85, 2.15, 0.72); s.quadraticCurveTo(2.3, 0.62, 2.28, 0.5); s.lineTo(2.2, 0.4); s.lineTo(-2.2, 0.4);
+  },
+};
+const CRISTALES = {
+  rayo: s => { s.moveTo(-1.3, 1.03); s.bezierCurveTo(-1.0, 1.2, -0.8, 1.38, -0.3, 1.4); s.bezierCurveTo(0.2, 1.42, 0.55, 1.27, 0.88, 1.06); s.lineTo(-1.3, 1.03); },
+  cumbre: s => { s.moveTo(-1.95, 1.24); s.lineTo(-1.95, 1.56); s.lineTo(0.7, 1.56); s.bezierCurveTo(0.95, 1.56, 1.1, 1.42, 1.22, 1.22); s.lineTo(-1.95, 1.24); },
+  cometa: s => { s.moveTo(-1.45, 1.0); s.bezierCurveTo(-1.0, 1.18, -0.7, 1.3, -0.2, 1.3); s.bezierCurveTo(0.2, 1.32, 0.5, 1.18, 0.78, 1.0); s.lineTo(-1.45, 1.0); },
+};
+// largo del coche, ancho, ruedas (x, z), radio de las ruedas, alerón
+const REALISTAS = {
+  rayo: { ancho: 1.95, ruedas: [0.98, 1.45], atras: 2.0, ala: true, escala: 1 },
+  cumbre: { ancho: 2.2, ruedas: [1.1, 1.4], atras: 1.95, escala: 1.12, alza: 0.08, baca: true },
+  cometa: { ancho: 1.9, ruedas: [0.96, 1.5], atras: 2.0, escala: 1 },
+};
+
+// Una pieza con el perfil dibujado, extruida a lo ancho y con los bordes suavizados
+function extruir(dibujar, ancho, material, bisel = 0.09, escalaY = 1) {
+  const s = new THREE.Shape();
+  dibujar(s);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: ancho - bisel * 2, bevelEnabled: true, bevelThickness: bisel, bevelSize: bisel * 0.8, bevelSegments: 2, curveSegments: 14 });
+  geo.translate(0, 0, -(ancho - bisel * 2) / 2);
+  geo.rotateY(Math.PI / 2); // la extrusión pasa a ser el ancho y el frente mira hacia -z
+  if (escalaY !== 1) geo.scale(1, escalaY, 1);
+  return new THREE.Mesh(geo, material);
+}
+
+// Pintura: brillante, mate, metalizada o perlada
+function pintura(color, acabado) {
+  if (acabado === 'mate') return new THREE.MeshLambertMaterial({ color });
+  if (acabado === 'metalizado') return new THREE.MeshPhongMaterial({ color, shininess: 140, specular: 0xdddddd });
+  if (acabado === 'perlado') return new THREE.MeshPhongMaterial({ color, shininess: 200, specular: 0xffffff, emissive: 0x222233 });
+  return new THREE.MeshPhongMaterial({ color, shininess: 60, specular: 0x555555 });
+}
+
+// Pegatinas de pintura sobre la carrocería de formas simples (rayas por encima y franja en los lados)
+function pegatinas(g, tipo, color, alto, largo, ancho, y0) {
+  if (!tipo || tipo === 'ninguna') return;
+  const col = color === '#eeeeee' || color === '#ffd700' || color === '#fcbf49' ? 0x111111 : 0xffffff;
+  const m = mat_m(col);
+  if (tipo === 'rayas') g.add(caja_m(0.36, 0.03, largo, col, 0, y0 + alto + 0.02, 0));
+  if (tipo === 'doble') for (const x of [-0.25, 0.25]) g.add(caja_m(0.12, 0.03, largo, col, x, y0 + alto + 0.02, 0));
+  if (tipo === 'lateral') for (const lado of [-1, 1]) g.add(caja_m(0.03, 0.1, largo * 0.8, col, lado * (ancho / 2 + 0.02), y0 + alto * 0.55, 0));
+}
+
+// Coche con carrocería curva: cuerpo, cristales, faros, pilotos, retrovisores y ruedas
+function crearCocheRealista(p, R) {
+  const g = new THREE.Group();
+  const alza = R.alza || 0;
+  const w = R.ancho;
+  const cuerpo = extruir(PERFILES[p.coche], w, pintura(p.carroceria, p.acabado));
+  cuerpo.position.y = alza;
+  g.add(cuerpo); // (tiene que ser el primer hijo: el daño lo oscurece)
+  const cristal = extruir(CRISTALES[p.coche], w + 0.05, new THREE.MeshPhongMaterial({ color: 0x1d3347, shininess: 160, specular: 0x99bbdd }), 0.02);
+  cristal.position.y = alza;
+  g.add(cristal);
+  const largo = 4.5;
+  const suelo = caja_m(w - 0.2, 0.2, largo - 0.4, 0x111111, 0, 0.42 + alza, 0); g.add(suelo);
+  const yFaro = p.coche === 'cumbre' ? 0.95 : 0.66;
+  for (const lado of [-1, 1]) {
+    const faro = caja_m(0.5, 0.14, 0.06, 0xfff4c2, lado * (w / 2 - 0.4), yFaro + alza, -2.2);
+    faro.material = new THREE.MeshBasicMaterial({ color: 0xfff4c2 });
+    g.add(faro);
+    const piloto = caja_m(0.5, 0.12, 0.06, 0xd01010, lado * (w / 2 - 0.4), (p.coche === 'cumbre' ? 1.2 : 0.8) + alza, 2.18);
+    piloto.material = new THREE.MeshBasicMaterial({ color: 0xff2020 });
+    g.add(piloto);
+    g.add(caja_m(0.18, 0.1, 0.22, 0x111111, lado * (w / 2 + 0.1), (p.coche === 'cumbre' ? 1.38 : 1.05) + alza, -0.6)); // retrovisor
+  }
+  g.add(caja_m(1.0, 0.12, 0.05, 0x111111, 0, yFaro - 0.1 + alza, -2.26)); // parrilla
+  if (R.baca) { for (const x of [-0.7, 0.7]) g.add(caja_m(0.05, 0.05, 2.2, 0x222222, x, 1.7 + alza, -0.3)); g.add(caja_m(1.6, 0.05, 0.05, 0x222222, 0, 1.7 + alza, -1.0), caja_m(1.6, 0.05, 0.05, 0x222222, 0, 1.7 + alza, 0.5)); }
+  // pegatinas: sobre el techo y el capó, siguiendo la curva (se repite el perfil un poco más grande, en una banda estrecha)
+  if (p.pegatina === 'rayas' || p.pegatina === 'doble') {
+    const col = p.carroceria === '#eeeeee' || p.carroceria === '#ffd700' || p.carroceria === '#fcbf49' ? 0x111111 : 0xffffff;
+    const bandas = p.pegatina === 'rayas' ? [[0, 0.34]] : [[-0.26, 0.12], [0.26, 0.12]];
+    for (const [x, a] of bandas) {
+      const b = extruir(PERFILES[p.coche], a, mat_m(col), 0.005, 1.012);
+      b.position.set(x, alza, 0);
+      g.add(b);
+    }
+  } else if (p.pegatina === 'lateral') {
+    const col = p.carroceria === '#eeeeee' || p.carroceria === '#ffd700' || p.carroceria === '#fcbf49' ? 0x111111 : 0xffffff;
+    for (const lado of [-1, 1]) g.add(caja_m(0.03, 0.09, 3.2, col, lado * (w / 2 + 0.01), 0.62 + alza, 0));
+  }
+  const x = R.ruedas[0] + (p.ruedaModelo === 'ancha' ? 0.05 : p.ruedaModelo === 'gigantes' ? 0.15 : 0);
+  const yRueda = p.ruedaModelo === 'gigantes' ? 0.62 : 0.4;
+  for (const lado of [-1, 1]) for (const z of [-R.ruedas[1], R.ruedas[1]]) {
+    const r = crearRueda(p.ruedaModelo, p.ruedaColor);
+    r.position.set(lado * x, yRueda, z);
+    if (R.escala !== 1) { r.scale.set(1, R.escala, R.escala); r.position.y = yRueda * R.escala; }
+    g.add(r);
+  }
+  const turbo = crearTurbo(p.turboColor, p.turboEstilo);
+  turbo.position.z = largo / 2 + 0.1;
+  g.add(turbo, crearAleron(R.ala && p.aleron === 'ninguno' ? 'pequeno' : p.aleron, p.carroceria, R.atras));
+  g.userData.llama = turbo;
+  return g;
+}
+
 function crearModeloCoche(p = DEFECTO) {
+  if (REALISTAS[p.coche]) return crearCocheRealista(p, REALISTAS[p.coche]);
   const F = MEDIDAS_COCHE[p.coche] || MEDIDAS_COCHE.equilibrado;
   const g = new THREE.Group();
   const alza = F.alza || 0; // el todoterreno va subido
@@ -401,6 +524,7 @@ function crearModeloCoche(p = DEFECTO) {
     r.position.set(lado * x, yRueda, z);
     g.add(r);
   }
+  pegatinas(g, p.pegatina, p.carroceria, F.c[1], F.c[2], F.c[0], 0.35 + alza);
   if (F.luz) g.add(caja_m(1.7, 0.08, 0.05, 0xaaffff, 0, 0.8, -F.c[2] / 2 - 0.02)); // franja de luz delantera del eléctrico
   const turbo = crearTurbo(p.turboColor, p.turboEstilo);
   turbo.position.z = F.c[2] / 2;
@@ -1744,7 +1868,39 @@ const FILAS_IDIOMA = [
 ["🔧 Coche como nuevo", "🔧 Car as good as new", "🔧 车辆完好如新", "🔧 Cotxe com nou"],
 ["Reparar (cuesta {0} 🪙)", "Repair (costs {0} 🪙)", "修理(需要{0} 🪙)", "Reparar (costa {0} 🪙)"],
 ["Te faltan {0} 🪙 para repararlo (cuesta {1}). ¡Sigue corriendo!", "You need {0} more 🪙 to repair it (costs {1}). Keep racing!", "还差{0} 🪙才能修理(需要{1})。继续比赛吧!", "Et falten {0} 🪙 per reparar-lo (costa {1}). Segueix corrent!"],
-["¡Coche reparado! 🔧", "Car repaired! 🔧", "车辆已修好!🔧", "Cotxe reparat! 🔧"]
+["¡Coche reparado! 🔧", "Car repaired! 🔧", "车辆已修好!🔧", "Cotxe reparat! 🔧"],
+["Acabado de la pintura", "Paint finish", "喷漆效果", "Acabat de la pintura"],
+["Pegatina", "Sticker", "贴纸", "Enganxina"],
+["Brillante", "Glossy", "亮光", "Brillant"],
+["Mate", "Matte", "哑光", "Mat"],
+["Metalizado", "Metallic", "金属漆", "Metal·litzat"],
+["Perlado", "Pearlescent", "珠光", "Perlat"],
+["Sin pegatina", "No sticker", "无贴纸", "Sense enganxina"],
+["Rayas", "Stripes", "条纹", "Ratlles"],
+["Franja lateral", "Side stripe", "侧边条纹", "Franja lateral"],
+["Deportivo de carrocería baja y techo curvo: muy rápido y con buena aceleración, pero agarra poco.", "Low sports car with a curved roof: very fast and quick off the line, but it has little grip.", "车身低矮、车顶弧线流畅的跑车:速度很快、加速也好,但抓地力较弱。", "Esportiu de carrosseria baixa i sostre corbat: molt ràpid i amb bona acceleració, però agafa poc."],
+["Todoterreno alto con baca: lento de punta, pero se agarra a cualquier suelo y arranca con fuerza.", "Tall off-roader with a roof rack: slow at top speed, but it grips any surface and pulls away strongly.", "带车顶行李架的高大越野车:极速不高,但在任何路面都抓得牢,起步有力。", "Tot terreny alt amb baca: lent de punta, però s'agafa a qualsevol terra i arrenca amb força."],
+["Gran turismo de capó largo: aceleración de vértigo y buen equilibrio en las curvas.", "Long-bonnet grand tourer: dizzying acceleration and good balance in the corners.", "长引擎盖的豪华旅行跑车:加速惊人,过弯也很平衡。", "Gran turisme de capó llarg: acceleració de vertigen i bon equilibri a les corbes."],
+["Rayo GT", "Rayo GT", "Rayo GT", "Rayo GT"],
+["Cumbre 4x4", "Cumbre 4x4", "Cumbre 4x4", "Cumbre 4x4"],
+["Cometa S", "Cometa S", "Cometa S", "Cometa S"],
+["Amigos", "Friends", "好友", "Amics"],
+["Compara tus tiempos de la Contrarreloj con los de tus amigos", "Compare your Time trial times with your friends'", "与好友比较你的计时赛成绩", "Compara els teus temps de la Contrarellotge amb els dels teus amics"],
+["Uno crea el grupo y los demás entran con el código", "One of you creates the group and the others join with the code", "一人创建小组,其他人用代码加入", "Un crea el grup i els altres hi entren amb el codi"],
+["Crear grupo", "Create group", "创建小组", "Crear grup"],
+["Unirme con un código", "Join with a code", "用代码加入", "Unir-me amb un codi"],
+["Unirme a un grupo", "Join a group", "加入小组", "Unir-me a un grup"],
+["Escribe el código que te ha dado tu amigo", "Type the code your friend gave you", "输入朋友给你的代码", "Escriu el codi que t'ha donat el teu amic"],
+["Código del grupo:", "Group code:", "小组代码:", "Codi del grup:"],
+["⏳ Conectando…", "⏳ Connecting…", "⏳ 连接中…", "⏳ Connectant…"],
+["🟢 Conectado · esperando a tus amigos", "🟢 Connected · waiting for your friends", "🟢 已连接 · 等待好友", "🟢 Connectat · esperant els teus amics"],
+["🟢 Conectado con tus amigos", "🟢 Connected with your friends", "🟢 已与好友连接", "🟢 Connectat amb els teus amics"],
+["⚪ Sin conexión (se ven los últimos tiempos guardados)", "⚪ Offline (showing the last saved times)", "⚪ 未连接(显示上次保存的成绩)", "⚪ Sense connexió (es veuen els últims temps guardats)"],
+["{0} conectados", "{0} connected", "{0}人在线", "{0} connectats"],
+["Aún no hay tiempos. Corre la Contrarreloj (Otros → Otros juegos) y aparecerán aquí.", "No times yet. Run the Time trial (More → More games) and they will show up here.", "还没有成绩。去跑计时赛(更多 → 更多玩法),成绩就会出现在这里。", "Encara no hi ha temps. Corre la Contrarellotge (Altres → Altres jocs) i apareixeran aquí."],
+["Actualizar", "Refresh", "刷新", "Actualitzar"],
+["Salir del grupo", "Leave the group", "退出小组", "Sortir del grup"],
+["Otros → Amigos: crea un grupo y comparte el código; veréis los mejores tiempos de la Contrarreloj de todos.", "More → Friends: create a group and share the code; you will all see each other's best Time trial times.", "更多 → 好友:创建小组并分享代码,大家都能看到彼此的计时赛最佳成绩。", "Altres → Amics: crea un grup i comparteix el codi; veureu els millors temps de la Contrarellotge de tothom."]
 ];
 
 // Palabras sueltas que se traducen aunque estén dentro de otra frase (nombres de circuitos, etc.)
@@ -3421,6 +3577,8 @@ const GUIA = {
     "Las piezas con 🔒 se compran con monedas. Cada coche tiene sus estrellas de velocidad, aceleración, giro y agarre.",
     "Otros → Logros: retos que dan monedas. Otros → Récords: tus mejores marcas.",
     "Otros → Perfil: tu nivel, tus kilómetros y tu coche favorito.",
+    "Otros → Amigos: crea un grupo y comparte el código; veréis los mejores tiempos de la Contrarreloj de todos.",
+    "En el Garaje también puedes cambiar el acabado de la pintura (brillante, mate, metalizado, perlado) y poner pegatinas.",
     "Tras una carrera pulsa 🎬 para ver la repetición, y usa 📷 o la tecla C para cambiar de cámara.",
     "El botón 🌐 de arriba a la derecha cambia el idioma.",
   ] },
@@ -3473,6 +3631,10 @@ class Partida {
     this.ultimoNum = null;
     this.invuln = 0;
     this.tYa = 0;
+    this.grab = [];      // repetición: tu coche y el tráfico (20 veces por segundo)
+    this.actoresT = [];  // los coches del tráfico que han salido en la grabación
+    this.tGrab = 0;
+    this.botonRep = false;
     this.piezas = [];
     usarCoche(pers && pers.coche);
     this.camara.position.set(2, 4.5, 9);
@@ -3487,6 +3649,7 @@ class Partida {
   // ---------- Bucle ----------
   actualizar(dt) {
     if (this.estado === 'pausa') return sonido.motorParar();
+    if (this.estado === 'repeticion') return this.pasoRepeticion(dt);
     if (this.estado !== 'jugando') sonido.motorParar();
     if (this.estado === 'cuenta') this.contar(dt);
     else if (this.estado === 'jugando') this.jugar(dt);
@@ -3498,6 +3661,8 @@ class Partida {
     this.actualizarPiezas(dt);
     this.actualizarAmbiente(dt);
     this.moverCamara(dt);
+    this.grabarRepeticion(dt);
+    if (this.estado === 'fin' && !this.botonRep) { this.botonRep = true; ponerBotonRepeticion('🎬 Ver repetición', () => this.empezarRepeticion()); }
     actualizarHud({
       tiempo: this.tiempo, vidas: this.vidas, vidasMax: VIDAS,
       kmh: Math.abs(this.coche.vf) * 3.6, turbo: this.coche.energia,
@@ -3508,8 +3673,8 @@ class Partida {
   // Lluvia, brasas, estrellas y relámpagos siguen al coche
   actualizarAmbiente(dt) {
     const c = this.coche, x = c.modelo.position.x;
-    if (this.clima) this.clima.actualizar(dt, x, c.z);
-    if (this.cielo) this.cielo.actualizar(x, c.z);
+    if (this.clima) this.clima.actualizar(dt, x, c.modelo.position.z);
+    if (this.cielo) this.cielo.actualizar(x, c.modelo.position.z);
     if (this.tRelampago === null || this.estado === 'pausa') return;
     if ((this.tRelampago -= dt) <= 0) {
       this.tRelampago = 6 + Math.random() * 9;
@@ -3646,6 +3811,69 @@ class Partida {
     botones.push({ texto: 'Reintentar', alClick: () => this.reiniciar() }, { texto: 'Elegir nivel', alClick: () => this.salir() });
     const record = r.record ? '🏆 ¡Nuevo récord!' : 'Mejor: ' + formatoTiempo(r.mejor, 3);
     mostrarMensaje(`<h1>¡META!</h1><p>Tiempo: ${formatoTiempo(this.tiempo, 3)}</p><p>${record}</p><p>+30 🪙 por llegar a meta</p>`, botones);
+  }
+
+  // ---------- Repetición ----------
+  grabarRepeticion(dt) {
+    if (this.estado === 'cuenta' || this.grab.length > 8000) return;
+    this.tGrab += dt;
+    if (this.tGrab < 0.05) return;
+    this.tGrab = 0;
+    const m = this.coche.modelo;
+    const f = [m.position.x, m.position.z, m.rotation.y, m.visible ? 1 : 0];
+    for (const e of this.trafico.lista) {
+      let id = this.actoresT.indexOf(e.mesh);
+      if (id < 0) id = this.actoresT.push(e.mesh) - 1;
+      f.push(id, e.mesh.position.x, e.mesh.position.z, e.mesh.rotation.y);
+    }
+    this.grab.push(f);
+  }
+
+  empezarRepeticion() {
+    if (this.grab.length < 4 || this.estado !== 'fin') return;
+    this.mensajeGuardado = tomarMensaje();
+    ocultarMensaje();
+    this.tRep = 0;
+    this.estado = 'repeticion';
+    sonido.motorParar();
+    for (const m of this.actoresT) { m.visible = false; this.escena.add(m); }
+    ponerBotonRepeticion('⏹ Salir de la repetición', () => this.terminarRepeticion());
+  }
+
+  pasoRepeticion(dt) {
+    this.tRep += dt;
+    const u = this.tRep / 0.05, i = Math.floor(u), k = u - i;
+    if (i >= this.grab.length - 1) return this.terminarRepeticion();
+    const A = this.grab[i], B = this.grab[i + 1], m = this.coche.modelo;
+    const dy = Math.atan2(Math.sin(B[2] - A[2]), Math.cos(B[2] - A[2]));
+    m.position.set(A[0] + (B[0] - A[0]) * k, 0, A[1] + (B[1] - A[1]) * k);
+    m.rotation.y = A[2] + dy * k;
+    for (const t of this.actoresT) t.visible = false;
+    for (let j = 4; j < A.length; j += 4) { // el tráfico del cuadro actual
+      const t = this.actoresT[A[j]];
+      t.visible = true;
+      t.position.set(A[j + 1], t.position.y, A[j + 2]);
+      t.rotation.y = A[j + 3];
+    }
+    this.escenario.actualizar(m.position.z, dt, m.position.x);
+    this.actualizarAmbiente(dt);
+    const tramo = Math.floor(this.tRep / 5) % 3;
+    if (tramo === 0) colocarCamara(this.camara, m, 30, dt, 0);
+    else if (tramo === 1) colocarCamara(this.camara, m, 30, dt, 2);
+    else {
+      const yaw = m.rotation.y, rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      m.visible = true;
+      this.camara.position.lerp({ x: m.position.x + rx * 7 + fx * 3, y: 2.2, z: m.position.z + rz * 7 + fz * 3 }, 1 - Math.exp(-8 * dt));
+      this.camara.lookAt(m.position.x, 0.8, m.position.z);
+    }
+  }
+
+  terminarRepeticion() {
+    this.estado = 'fin';
+    for (const t of this.actoresT) { t.visible = true; if (!this.trafico.lista.some(e => e.mesh === t)) this.escena.remove(t); }
+    this.coche.modelo.visible = true;
+    ponerBotonRepeticion('🎬 Ver repetición', () => this.empezarRepeticion());
+    if (this.mensajeGuardado) mostrarMensaje(this.mensajeGuardado.html, this.mensajeGuardado.botones);
   }
 
   // ---------- Pausa (Esc) ----------
@@ -4641,7 +4869,7 @@ class Carrera {
       const p = {
         ...DEFECTO, nombre: this.opc.nombreRival || 'Rival ' + (k + 1), carroceria: colores[(k * 3) % colores.length],
         ruedaModelo: pick(OPCIONES.ruedaModelo), ruedaColor: pick(OPCIONES.ruedaColor),
-        turboColor: pick(OPCIONES.turboColor), turboEstilo: pick(OPCIONES.turboEstilo), aleron: pick(OPCIONES.aleron),
+        turboColor: pick(OPCIONES.turboColor), turboEstilo: pick(OPCIONES.turboEstilo), aleron: pick(OPCIONES.aleron), acabado: pick(OPCIONES.acabado), pegatina: pick(OPCIONES.pegatina),
       };
       const r = new Rival(this.pista, this.cfg, p, slots[k], 0.86 + Math.random() * 0.09);
       const cartel = crearEtiqueta(p.nombre, p.carroceria);
@@ -5157,6 +5385,160 @@ class Carrera {
   }
 }
 
+// ===== js/red/amigos.js =====
+// Clasificación entre amigos: los mejores tiempos de la Contrarreloj de un grupo, compartidos con un código de 5 letras.
+// No hay servidor: quien abre la pantalla primero hace de "centro" y los demás se conectan a él (PeerJS).
+// Cada uno guarda su copia de la tabla en su navegador, así que la ves aunque no haya nadie conectado.
+
+const PREF_AMIGOS = 'speedrush-amigos-';
+const LETRAS_AMIGOS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CLAVE_AMIGOS = 'speedrush.amigos';
+const ESPERA_AMIGOS = 10000;
+
+function codigoDeGrupo() {
+  let c = '';
+  for (let i = 0; i < 5; i++) c += LETRAS_AMIGOS[Math.floor(Math.random() * LETRAS_AMIGOS.length)];
+  return c;
+}
+
+// ---------- Datos guardados: { codigo, tablas: { idCircuito: { nombre: segundos } } } ----------
+let memoriaAmigos = null;
+
+function amigosLeer() {
+  if (memoriaAmigos) return memoriaAmigos;
+  try {
+    const d = JSON.parse(localStorage.getItem(CLAVE_AMIGOS) || '{}') || {};
+    memoriaAmigos = { codigo: typeof d.codigo === 'string' ? d.codigo : '', tablas: d.tablas && typeof d.tablas === 'object' ? d.tablas : {} };
+  } catch (e) { memoriaAmigos = { codigo: '', tablas: {} }; }
+  return memoriaAmigos;
+}
+
+function amigosGuardar() {
+  try { localStorage.setItem(CLAVE_AMIGOS, JSON.stringify(memoriaAmigos)); } catch (e) { /* sin guardado */ }
+}
+
+function amigosEntrar(codigo) {
+  const d = amigosLeer();
+  if (d.codigo !== codigo) { d.codigo = codigo; d.tablas = {}; amigosGuardar(); }
+  return d;
+}
+
+function amigosSalir() { memoriaAmigos = { codigo: '', tablas: {} }; amigosGuardar(); }
+
+// Mete en una tabla un tiempo (solo si mejora el que había). Devuelve true si algo cambió.
+function anotar(tablas, id, nombre, t) {
+  if (typeof nombre !== 'string' || !nombre.trim() || !(t > 5 && t < 3600) || !/^\d{1,4}$/.test(String(id))) return false;
+  nombre = nombre.trim().slice(0, 12);
+  const fila = tablas[id] || (tablas[id] = {});
+  if (fila[nombre] !== undefined && fila[nombre] <= t) return false;
+  if (fila[nombre] === undefined && Object.keys(fila).length >= 40) return false;
+  fila[nombre] = Math.round(t * 1000) / 1000;
+  return true;
+}
+
+// Junta lo que llega de otro ordenador con lo que ya hay (de lo que llega no nos fiamos: se revisa todo)
+function amigosFusionar(tablas, remoto) {
+  let cambio = false;
+  if (!remoto || typeof remoto !== 'object') return false;
+  for (const id of Object.keys(remoto).slice(0, 80)) {
+    const fila = remoto[id];
+    if (!fila || typeof fila !== 'object') continue;
+    for (const nombre of Object.keys(fila).slice(0, 40)) if (anotar(tablas, id, nombre, Number(fila[nombre]))) cambio = true;
+  }
+  return cambio;
+}
+
+// Tus propios récords de la Contrarreloj entran en la tabla con tu nombre
+function amigosAnotarPropios(nombre) {
+  const d = amigosLeer(), r = todosLosRecords();
+  let cambio = false;
+  for (const id of Object.keys(r)) if (anotar(d.tablas, id, nombre, r[id])) cambio = true;
+  if (cambio) amigosGuardar();
+  return cambio;
+}
+
+// Clasificación de un circuito: [{ nombre, t }] de más rápido a más lento
+function amigosClasificacion(tablas, id) {
+  const f = tablas[id] || {};
+  return Object.keys(f).map(n => ({ nombre: n, t: f[n] })).sort((a, b) => a.t - b.t);
+}
+
+// ---------- Conexión ----------
+async function cargarPeerAmigos() {
+  if (globalThis.Peer) return globalThis.Peer;
+  try { return (await import('peerjs')).default; }
+  catch (e) { throw { mensaje: 'No se ha podido cargar la librería de conexión (PeerJS). Comprueba tu conexión a internet.' }; }
+}
+
+class GrupoAmigos {
+  constructor(codigo, nombre, alCambiar) {
+    this.codigo = codigo; this.nombre = nombre; this.alCambiar = alCambiar;
+    this.estado = 'conectando'; // conectando · centro · conectado · sinconexion
+    this.conexiones = [];
+    this.peer = null; this.cerrado = false;
+    this.conectados = 0;
+  }
+
+  async abrir() {
+    let Peer;
+    try { Peer = await cargarPeerAmigos(); } catch (e) { return this.poner('sinconexion'); }
+    if (this.cerrado) return;
+    this.temporizador = setTimeout(() => { if (this.estado === 'conectando') this.poner('sinconexion'); }, ESPERA_AMIGOS);
+    const centro = new Peer(PREF_AMIGOS + this.codigo);
+    this.peer = centro;
+    centro.on('open', () => { if (this.cerrado) return; this.poner('centro'); });
+    centro.on('connection', c => this.recibirConexion(c));
+    centro.on('error', e => {
+      if (this.cerrado) return;
+      if (e && e.type === 'unavailable-id') { try { centro.destroy(); } catch (x) { /* nada */ } this.hacerseCliente(Peer); }
+      else if (this.estado === 'conectando') this.poner('sinconexion');
+    });
+  }
+
+  hacerseCliente(Peer) {
+    const p = this.peer = new Peer();
+    p.on('open', () => {
+      if (this.cerrado) return;
+      const c = p.connect(PREF_AMIGOS + this.codigo, { serialization: 'json', reliable: true });
+      c.on('open', () => { this.conexiones = [c]; this.poner('conectado'); this.enviar(c); });
+      c.on('data', m => this.recibir(m, c));
+      c.on('close', () => { if (!this.cerrado) { this.conexiones = []; this.poner('sinconexion'); } });
+    });
+    p.on('error', () => { if (!this.cerrado && this.estado === 'conectando') this.poner('sinconexion'); });
+  }
+
+  recibirConexion(c) {
+    c.on('open', () => { this.conexiones.push(c); this.conectados = this.conexiones.length; this.enviar(c); this.alCambiar(); });
+    c.on('data', m => this.recibir(m, c));
+    c.on('close', () => { this.conexiones = this.conexiones.filter(x => x !== c); this.conectados = this.conexiones.length; if (!this.cerrado) this.alCambiar(); });
+  }
+
+  poner(estado) {
+    if (this.estado === estado) return;
+    this.estado = estado;
+    if (estado !== 'conectando') clearTimeout(this.temporizador);
+    this.alCambiar();
+  }
+
+  enviar(c) { try { c.send({ t: 'tabla', tablas: amigosLeer().tablas }); } catch (e) { /* conexión cerrada */ } }
+
+  recibir(m, c) {
+    if (!m || m.t !== 'tabla') return;
+    const d = amigosLeer();
+    if (amigosFusionar(d.tablas, m.tablas)) {
+      amigosGuardar();
+      if (this.estado === 'centro') for (const o of this.conexiones) if (o !== c) this.enviar(o); // el centro lo reparte a los demás
+      this.alCambiar();
+    }
+  }
+
+  cerrar() {
+    this.cerrado = true;
+    clearTimeout(this.temporizador);
+    try { if (this.peer) this.peer.destroy(); } catch (e) { /* nada */ }
+  }
+}
+
 // ===== js/ui/garaje.js =====
 // Garaje: escena 3D con el coche girando + panel para personalizarlo.
 // También sirve de fondo del menú principal.
@@ -5317,6 +5699,8 @@ class Garaje {
     grupo('Color del turbo', 'turboColor', true);
     grupo('Estilo del turbo', 'turboEstilo', false);
     grupo('Alerón', 'aleron', false);
+    grupo('Acabado de la pintura', 'acabado', false);
+    grupo('Pegatina', 'pegatina', false);
     marcar();
 
     const salir = el('button', 'volver', 'Volver al menú');
@@ -5378,7 +5762,7 @@ function pantallaInicio() {
   cerrarSala();
   modoJuego = '';
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 30 · mando, daños, misiones y más modos</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 31 · coches realistas, amigos y repetición</p>', [
     { texto: 'Menú', alClick: menuLista },
   ]);
 }
@@ -5405,6 +5789,7 @@ function menuOtros() {
     { texto: 'Otros juegos', alClick: menuOtrosJuegos },
     { texto: 'Logros', alClick: menuLogros },
     { texto: 'Récords', alClick: menuRecords },
+    { texto: 'Amigos', alClick: menuAmigos },
     { texto: 'Misiones', alClick: menuMisiones },
     { texto: 'Perfil', alClick: menuPerfil },
     { texto: 'Tutorial', alClick: menuTutorial },
@@ -5449,6 +5834,75 @@ function menuJuegosIA() {
     { texto: 'Campeonato', alClick: menuCampeonato },
     { texto: 'Desafío diario' + (leerMarca('diario:' + fechaDeHoy()) ? '  ✅' : ''), alClick: menuDiario },
     { texto: 'Volver', alClick: menuOtrosJuegos },
+  ]);
+}
+
+// ---------- Clasificación entre amigos (tiempos de la Contrarreloj) ----------
+let grupoAmigos = null;
+function cerrarAmigos() { if (grupoAmigos) { grupoAmigos.cerrar(); grupoAmigos = null; } }
+function salirDeAmigos() { cerrarAmigos(); menuOtros(); }
+
+function menuAmigos(aviso = '') {
+  cerrarAmigos();
+  if (!amigosLeer().codigo) {
+    mostrarMensaje('<h1>Amigos</h1><p>Compara tus tiempos de la Contrarreloj con los de tus amigos</p><p style="font-size:15px;opacity:.75">Uno crea el grupo y los demás entran con el código</p>' + aviso, [
+      { texto: 'Crear grupo', alClick: () => { amigosEntrar(codigoDeGrupo()); abrirAmigos(); } },
+      { texto: 'Unirme con un código', alClick: () => menuUnirseAmigos() },
+      { texto: 'Volver', alClick: menuOtros },
+    ]);
+    return;
+  }
+  abrirAmigos();
+}
+
+function menuUnirseAmigos(aviso = '') {
+  mostrarMensaje('<h1>Unirme a un grupo</h1><p>Escribe el código que te ha dado tu amigo</p>' + aviso, [
+    { texto: 'Entrar', alClick: entrarAmigos },
+    { texto: 'Volver', alClick: () => menuAmigos() },
+  ]);
+  const campo = document.createElement('input');
+  campo.id = 'codigo-amigos';
+  campo.maxLength = 5;
+  campo.placeholder = T('CÓDIGO');
+  campo.autocomplete = 'off';
+  campo.oninput = () => { campo.value = campo.value.toUpperCase(); };
+  campo.onkeydown = e => { if (e.key === 'Enter') entrarAmigos(); };
+  const el = document.getElementById('mensaje');
+  el.insertBefore(campo, el.querySelector('button'));
+  campo.focus();
+}
+
+function entrarAmigos() {
+  const codigo = document.getElementById('codigo-amigos').value.trim().toUpperCase();
+  if (codigo.length !== 5) return menuUnirseAmigos('<p>El código tiene 5 letras o números.</p>');
+  amigosEntrar(codigo);
+  abrirAmigos();
+}
+
+function abrirAmigos() {
+  cerrarAmigos();
+  const nombre = cargarPers().nombre;
+  amigosAnotarPropios(nombre);
+  grupoAmigos = new GrupoAmigos(amigosLeer().codigo, nombre, () => { const m = tomarMensaje(); if (grupoAmigos && m && m.html.includes('data-amigos')) pintarAmigos(); });
+  pintarAmigos();
+  grupoAmigos.abrir();
+}
+
+function pintarAmigos() {
+  const d = amigosLeer(), g = grupoAmigos, nombre = cargarPers().nombre;
+  const estado = { conectando: '⏳ Conectando…', centro: '🟢 Conectado · esperando a tus amigos', conectado: '🟢 Conectado con tus amigos', sinconexion: '⚪ Sin conexión (se ven los últimos tiempos guardados)' }[g.estado];
+  const circuitos = CIRCUITOS.filter(c => amigosClasificacion(d.tablas, c.id).length);
+  const filas = circuitos.map(c => {
+    const lista = amigosClasificacion(d.tablas, c.id);
+    const medalla = ['🥇', '🥈', '🥉'];
+    const texto = lista.slice(0, 5).map((f, i) => (medalla[i] || (i + 1) + 'º') + ' ' + (f.nombre === nombre ? '<b>' + escapar(f.nombre) + '</b>' : escapar(f.nombre)) + ' ' + formatoTiempo(f.t, 3)).join('<br>');
+    return `<tr><td style="text-align:left;vertical-align:top">${escapar(c.nombre)}${c.abierto ? ' (punta a punta)' : ''}</td><td style="text-align:left">${texto}</td></tr>`;
+  }).join('');
+  mostrarMensaje('<h1 data-amigos>Amigos</h1><p>Código del grupo: <b>' + d.codigo + '</b></p><p style="font-size:15px">' + estado + (g.conectados ? ' · ' + g.conectados + ' conectados' : '') + '</p>' +
+    (filas ? '<table class="tabla">' + filas + '</table>' : '<p style="font-size:16px">Aún no hay tiempos. Corre la Contrarreloj (Otros → Otros juegos) y aparecerán aquí.</p>'), [
+    { texto: 'Actualizar', alClick: abrirAmigos },
+    { texto: 'Salir del grupo', alClick: () => { amigosSalir(); cerrarAmigos(); menuAmigos(); } },
+    { texto: 'Volver', alClick: salirDeAmigos },
   ]);
 }
 

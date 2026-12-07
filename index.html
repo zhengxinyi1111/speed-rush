@@ -70,6 +70,15 @@ body.mensaje #tactil { display: none; }
 .jugadores .yo { color: #ffd23f; font-weight: bold; }
 #mensaje input { font-size: 32px; text-align: center; letter-spacing: 6px; width: 220px; padding: 8px; border: 0; border-radius: 8px; text-transform: uppercase; }
 
+/* Sonido y música */
+#sonido-btn { position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 9; width: 40px; height: 40px; font-size: 20px; border: 2px solid #fff; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; cursor: pointer; }
+#reproductor { display: none; position: fixed; left: 10px; bottom: 10px; width: min(320px, 70vw); z-index: 8; background: rgba(0,0,0,.7); border-radius: 12px; padding: 6px; }
+#reproductor iframe { width: 100%; border: 0; border-radius: 8px; display: block; }
+#reproductor small { display: block; font-size: 11px; color: #ddd; margin-top: 4px; }
+#reproductor button { position: absolute; top: -10px; right: -10px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: #ffd23f; cursor: pointer; font-weight: bold; }
+#mensaje input.ancho { width: min(440px, 80vw); font-size: 16px; letter-spacing: 0; text-transform: none; }
+#reproductor { max-height: 45vh; overflow: hidden; }
+
 #info { top: calc(14px + env(safe-area-inset-top, 0px)); }
 #progreso { top: calc(18px + env(safe-area-inset-top, 0px)); }
 
@@ -97,6 +106,8 @@ body.mensaje #tactil { display: none; }
 </div>
 <div id="garaje"></div>
 <div id="mensaje"></div>
+<button id="sonido-btn" title="Sonido (M)">🔊</button>
+<div id="reproductor"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -816,6 +827,249 @@ function crearEtiqueta(nombre, color) {
   }
 }
 
+// ===== js/ui/sonido.js =====
+// Sonido: efectos y música. Todo se genera con código (Web Audio), sin archivos de audio.
+// La música puede ser: la del juego (generada), una canción subida desde tu ordenador
+// o un enlace de Spotify / YouTube / SoundCloud / Apple Music (se muestra su reproductor pequeño).
+const CLAVE_SONIDO = 'speedrush.sonido';
+
+// ---------- Enlaces de música -> dirección del reproductor ----------
+function enlaceAReproductor(texto) {
+  const t = String(texto || '').trim();
+  let m;
+  if ((m = t.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]+)/)) ||
+      (m = t.match(/^spotify:(track|album|playlist|episode|show|artist):([A-Za-z0-9]+)/)))
+    return { app: 'Spotify', alto: 152, url: `https://open.spotify.com/embed/${m[1]}/${m[2]}?utm_source=generator` };
+  if ((m = t.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/))([\w-]{11})/)))
+    return { app: 'YouTube', alto: 170, url: `https://www.youtube.com/embed/${m[1]}?autoplay=1&loop=1&playlist=${m[1]}` };
+  if (/^https:\/\/(?:www\.|m\.)?soundcloud\.com\/./.test(t))
+    return { app: 'SoundCloud', alto: 166, url: 'https://w.soundcloud.com/player/?auto_play=true&url=' + encodeURIComponent(t) };
+  if (/^https:\/\/music\.apple\.com\/./.test(t))
+    return { app: 'Apple Music', alto: 175, url: t.replace('://music.apple.com', '://embed.music.apple.com') };
+  return null;
+}
+
+class Sonido {
+  constructor() {
+    this.ctx = null;
+    this.silencio = false;
+    this.musica = { tipo: 'juego' }; // 'juego' | 'archivo' | 'enlace' | 'ninguna'
+    this.nombreArchivo = '';
+    try {
+      const g = JSON.parse(localStorage.getItem(CLAVE_SONIDO) || '{}');
+      this.silencio = !!g.silencio;
+      if (g.musica && ['juego', 'ninguna'].includes(g.musica.tipo)) this.musica = g.musica;
+      if (g.musica && g.musica.tipo === 'enlace' && enlaceAReproductor(g.musica.valor)) this.musica = g.musica;
+    } catch (e) { /* sin almacenamiento: se usan los valores por defecto */ }
+  }
+
+  guardar() {
+    try { localStorage.setItem(CLAVE_SONIDO, JSON.stringify({ silencio: this.silencio, musica: this.musica })); } catch (e) { /* nada */ }
+  }
+
+  // El navegador solo deja sonar después de un clic o una tecla: se llama la primera vez que el jugador interactúa
+  activar() {
+    if (!this.ctx) {
+      const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!AC) return;
+      try {
+        this.ctx = new AC();
+        this.sal = this.ctx.createGain();           // volumen general
+        this.sal.gain.value = this.silencio ? 0 : 0.9;
+        this.sal.connect(this.ctx.destination);
+        this.fx = this.ctx.createGain(); this.fx.gain.value = 0.8; this.fx.connect(this.sal);
+        this.mus = this.ctx.createGain(); this.mus.gain.value = 0.5; this.mus.connect(this.sal);
+        this.ruido = this.crearRuido();
+      } catch (e) { this.ctx = null; return; }
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (!this.musicaIniciada) { this.musicaIniciada = true; this.ponerMusica(this.musica); }
+  }
+
+  crearRuido() {
+    const c = this.ctx, b = c.createBuffer(1, c.sampleRate, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  }
+
+  // ---------- Silenciar ----------
+  alternarSilencio() {
+    this.silencio = !this.silencio;
+    if (this.sal) this.sal.gain.value = this.silencio ? 0 : 0.9;
+    if (this.audio) this.audio.muted = this.silencio;
+    this.guardar();
+    this.refrescarBoton();
+    return this.silencio;
+  }
+
+  refrescarBoton() {
+    const b = typeof document !== 'undefined' && document.getElementById('sonido-btn');
+    if (b) b.textContent = this.silencio ? '🔇' : '🔊';
+  }
+
+  // ---------- Efectos ----------
+  tono(freq, dur, tipo = 'square', vol = 0.25, hasta = null, retraso = 0) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + retraso, o = c.createOscillator(), g = c.createGain();
+    o.type = tipo;
+    o.frequency.setValueAtTime(freq, t);
+    if (hasta) o.frequency.exponentialRampToValueAtTime(hasta, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.fx);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+
+  soplido(dur, desde, hasta, vol = 0.4) { // ruido filtrado: choques, turbo...
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.ruido;
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(desde, t);
+    f.frequency.exponentialRampToValueAtTime(hasta, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.fx);
+    s.start(t); s.stop(t + dur + 0.02);
+  }
+
+  pitido(final) { final ? (this.tono(880, 0.55, 'square', 0.22), this.tono(1320, 0.55, 'square', 0.12)) : this.tono(440, 0.2, 'square', 0.22); }
+  punto() { this.tono(880, 0.12, 'triangle', 0.3); this.tono(1318, 0.25, 'triangle', 0.3, null, 0.1); }
+  turbo() { this.soplido(0.7, 500, 6000, 0.35); this.tono(180, 0.6, 'sawtooth', 0.12, 700); }
+  choque() { this.soplido(0.8, 3000, 80, 0.8); this.tono(110, 0.5, 'sawtooth', 0.4, 35); }
+  golpe() { if (!this.ctx || this.ctx.currentTime < (this.tGolpe || 0)) return; this.tGolpe = this.ctx.currentTime + 0.25; this.soplido(0.18, 1500, 150, 0.35); }
+  victoria() { [523, 659, 784, 1047].forEach((f, i) => this.tono(f, 0.35, 'triangle', 0.3, null, i * 0.13)); this.tono(1047, 0.9, 'triangle', 0.3, null, 0.55); }
+  derrota() { [392, 330, 262, 196].forEach((f, i) => this.tono(f, 0.4, 'sawtooth', 0.2, null, i * 0.22)); }
+
+  // ---------- Motor ----------
+  // nivel: de 0 (parado) a 1 (velocidad máxima). Se llama en cada fotograma.
+  motor(nivel, acelerando) {
+    if (!this.ctx) return;
+    if (!this.m) {
+      const c = this.ctx, o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+      o1.type = 'sawtooth'; o2.type = 'square';
+      f.type = 'lowpass'; f.frequency.value = 700;
+      g.gain.value = 0;
+      o1.connect(f); o2.connect(f); f.connect(g); g.connect(this.fx);
+      o1.start(); o2.start();
+      this.m = { o1, o2, f, g };
+    }
+    const t = this.ctx.currentTime, v = Math.max(0, Math.min(1, nivel)), M = this.m;
+    const hz = 45 + v * 150 + (acelerando ? 12 : 0);
+    M.o1.frequency.setTargetAtTime(hz, t, 0.08);
+    M.o2.frequency.setTargetAtTime(hz * 0.5, t, 0.08);
+    M.f.frequency.setTargetAtTime(400 + v * 1400, t, 0.1);
+    M.g.gain.setTargetAtTime(0.04 + v * 0.05 + (acelerando ? 0.03 : 0), t, 0.1);
+  }
+
+  motorParar() {
+    if (this.m) this.m.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+  }
+
+  // ---------- Música ----------
+  ponerMusica(m) {
+    this.musica = m;
+    this.guardar();
+    this.pararMusica();
+    if (!this.ctx) return; // se pondrá en cuanto el jugador haga clic (activar)
+    if (m.tipo === 'juego') this.iniciarGenerada();
+    else if (m.tipo === 'archivo') this.reproducirArchivo(m.url);
+    else if (m.tipo === 'enlace') this.mostrarReproductor(m.valor);
+  }
+
+  pararMusica() {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    if (this.audio) { this.audio.pause(); this.audio = null; }
+    const r = typeof document !== 'undefined' && document.getElementById('reproductor');
+    if (r) { r.innerHTML = ''; r.style.display = 'none'; }
+  }
+
+  // Elegir un archivo de música del ordenador (mp3, wav, ogg, m4a...)
+  elegirArchivo(alTerminar) {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'audio/*';
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      this.activar();
+      if (this.urlArchivo) URL.revokeObjectURL(this.urlArchivo);
+      this.urlArchivo = URL.createObjectURL(f);
+      this.nombreArchivo = f.name;
+      this.musica = { tipo: 'archivo' };           // el archivo no se puede recordar al cerrar la página
+      this.pararMusica();
+      this.reproducirArchivo(this.urlArchivo);
+      if (alTerminar) alTerminar(f.name);
+    };
+    inp.click();
+  }
+
+  reproducirArchivo(url) {
+    const a = new Audio(url || this.urlArchivo);
+    a.loop = true;
+    a.volume = 0.6;
+    a.muted = this.silencio;
+    this.audio = a;
+    a.play().catch(() => { /* el navegador no ha dejado sonar todavía */ });
+  }
+
+  // Reproductor de Spotify, YouTube, etc. Va en una esquina; hay que darle a "play" una vez.
+  mostrarReproductor(enlace) {
+    const r = enlaceAReproductor(enlace);
+    const caja = document.getElementById('reproductor');
+    if (!r || !caja) return false;
+    caja.innerHTML = '<button id="cerrar-rep" title="Ocultar">✕</button>' +
+      '<iframe src="' + r.url + '" height="' + r.alto + '" allow="autoplay; encrypted-media; clipboard-write; fullscreen" loading="lazy"></iframe>' +
+      '<small>Dale a ▶ y luego haz clic en el juego para volver a conducir · <a href="' + String(enlace).replace(/"/g, '') + '" target="_blank" rel="noopener" style="color:#ffd23f">Abrir en ' + r.app + '</a></small>';
+    caja.style.display = 'block';
+    document.getElementById('cerrar-rep').onclick = () => { caja.style.display = 'none'; };
+    return r.app;
+  }
+
+  // Música del juego: una melodía en bucle, generada con código
+  iniciarGenerada() {
+    const c = this.ctx;
+    const bajo = [110, 110, 165, 110, 131, 131, 196, 131, 98, 98, 147, 98, 123, 123, 185, 123];
+    const lead = [440, 0, 523, 0, 659, 0, 523, 0, 392, 0, 494, 0, 587, 0, 494, 0];
+    const dur = 60 / 132 / 2; // corcheas a 132 pulsos por minuto
+    let paso = 0, sig = c.currentTime + 0.1;
+    const nota = (f, t, d, tipo, vol) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = tipo; o.frequency.value = f;
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(g); g.connect(this.mus);
+      o.start(t); o.stop(t + d + 0.02);
+    };
+    this.timer = setInterval(() => {
+      while (sig < c.currentTime + 0.4) { // programa las siguientes notas un poco antes de que suenen
+        const i = paso % 16, compas = Math.floor(paso / 16) % 4;
+        nota(bajo[i] * (compas === 3 ? 1.122 : 1), sig, dur * 0.9, 'sawtooth', 0.14);
+        if (lead[i]) nota(lead[i] * (compas % 2 ? 1.122 : 1), sig, dur * 1.6, 'triangle', 0.1);
+        if (i % 4 === 0) this.bombo(sig);
+        if (i % 2 === 1) this.hihat(sig);
+        sig += dur; paso++;
+      }
+    }, 100);
+  }
+
+  bombo(t) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.15);
+    g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    o.connect(g); g.connect(this.mus); o.start(t); o.stop(t + 0.2);
+  }
+
+  hihat(t) {
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.ruido; f.type = 'highpass'; f.frequency.value = 7000;
+    g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    s.connect(f); f.connect(g); g.connect(this.mus); s.start(t); s.stop(t + 0.06);
+  }
+}
+
+const sonido = new Sonido();
+
 // ===== js/circuitos/pista.js =====
 // Geometría de un circuito cerrado: puntos a lo largo de la pista, mallas 3D y consultas
 // ("¿dónde estoy respecto a la pista?"). El resto del juego solo usa estos métodos.
@@ -1175,11 +1429,12 @@ class Partida {
     ocultarMensaje();
   }
 
-  destruir() { this.quitarOyente(); }
+  destruir() { this.quitarOyente(); sonido.motorParar(); }
 
   // ---------- Bucle ----------
   actualizar(dt) {
-    if (this.estado === 'pausa') return;
+    if (this.estado === 'pausa') return sonido.motorParar();
+    if (this.estado !== 'jugando') sonido.motorParar();
     if (this.estado === 'cuenta') this.contar(dt);
     else if (this.estado === 'jugando') this.jugar(dt);
     else if (this.estado === 'muerto') this.esperarRespawn(dt);
@@ -1202,17 +1457,22 @@ class Partida {
       this.estado = 'jugando';
       this.tYa = 0.7;
       mostrarMensaje('<h1>¡YA!</h1>');
+      sonido.pitido(true);
       return;
     }
     const n = Math.ceil(this.cuenta);
-    if (n !== this.ultimoNum) { this.ultimoNum = n; mostrarMensaje(`<h1>${n}</h1>`); }
+    if (n !== this.ultimoNum) { this.ultimoNum = n; mostrarMensaje(`<h1>${n}</h1>`); sonido.pitido(false); }
   }
 
   jugar(dt) {
     const c = this.coche;
     if (this.tYa > 0 && (this.tYa -= dt) <= 0) ocultarMensaje();
     c.vx += this.carretera.fuerza(c.z, c.vf) * dt; // las curvas empujan hacia fuera
-    c.actualizar(dt, leerControles());
+    const inp = leerControles();
+    c.actualizar(dt, inp);
+    sonido.motor(c.vf / c.aj.vTurbo, inp.up || c.turboActivo);
+    if (c.turboActivo && !this.turboAntes) sonido.turbo();
+    this.turboAntes = c.turboActivo;
     this.tiempo += dt;
 
     // Guardarraíles: empujan pero no destruyen
@@ -1236,6 +1496,7 @@ class Partida {
     this.estado = 'muerto';
     this.espera = T_RESPAWN;
     this.carrilMuerte = Math.max(-2, Math.min(1, Math.round((c.x - 2) / 4))) * 4 + 2; // carril más cercano
+    sonido.choque();
     this.explosion(c.modelo.position.x, c.z, c.vx * 0.4, c.vz * 0.4);
     c.vx = c.vz = 0; c.vf = 0; c.turboActivo = false;
     c.modelo.visible = false;
@@ -1278,6 +1539,7 @@ class Partida {
   // ---------- Final de partida ----------
   gameOver() {
     this.estado = 'fin';
+    sonido.derrota();
     mostrarMensaje(`<h1>GAME OVER</h1><p>Distancia: ${Math.round(-this.coche.z)} m</p>`, [
       { texto: 'Reintentar', alClick: () => this.reiniciar() },
       { texto: 'Menú', alClick: () => this.salir() },
@@ -1286,6 +1548,7 @@ class Partida {
 
   ganar() {
     this.estado = 'fin';
+    sonido.victoria();
     const r = registrarVictoria(this.cfg.id, this.tiempo, NIVELES.length);
     const botones = [];
     if (this.siguiente) botones.push({ texto: 'Siguiente nivel', alClick: () => this.siguiente() });
@@ -1795,7 +2058,7 @@ class Carrera {
     ocultarMensaje();
   }
 
-  destruir() { this.quitarOyente(); }
+  destruir() { this.quitarOyente(); sonido.motorParar(); }
 
   crearRivales(n, slotJ, pers) {
     const slots = [0, 1, 2, 3, 4, 5, 6, 7].filter(s => s !== slotJ);
@@ -1847,6 +2110,7 @@ class Carrera {
       const dz = (a.z - Math.cos(a.yaw) * ka) - (b.z - Math.cos(b.yaw) * kb);
       const d = Math.hypot(dx, dz) || 0.01;
       if (d >= 2.2) continue;
+      if (a === this.coche || b === this.coche) sonido.golpe();
       const nx = dx / d, nz = dz / d, m = (2.2 - d) / 2;
       a.x += nx * m; a.z += nz * m; b.x -= nx * m; b.z -= nz * m;
       const vn = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz; // velocidad con la que se acercan
@@ -1889,8 +2153,9 @@ class Carrera {
 
   // ---------- Bucle ----------
   actualizar(dt) {
-    if (this.estado === 'pausa') return;
+    if (this.estado === 'pausa') return sonido.motorParar();
     const c = this.coche;
+    if (this.estado !== 'corriendo') sonido.motorParar();
     if (this.estado === 'cuenta') this.contar(dt);
     else if (this.estado === 'corriendo') this.correr(dt);
     else if (this.estado === 'muerto') this.esperar(dt);
@@ -1921,16 +2186,21 @@ class Carrera {
       this.estado = 'corriendo';
       this.tYa = 0.7;
       mostrarMensaje('<h1>¡YA!</h1>');
+      sonido.pitido(true);
       return;
     }
     const n = Math.ceil(this.cuenta);
-    if (n !== this.ultimoNum) { this.ultimoNum = n; mostrarMensaje(`<h1>${n}</h1>`); }
+    if (n !== this.ultimoNum) { this.ultimoNum = n; mostrarMensaje(`<h1>${n}</h1>`); sonido.pitido(false); }
   }
 
   correr(dt) {
     const c = this.coche, P = this.pista;
     if (this.tYa > 0 && (this.tYa -= dt) <= 0) ocultarMensaje();
-    c.actualizar(dt, leerControles());
+    const inp = leerControles();
+    c.actualizar(dt, inp);
+    sonido.motor(c.vf / c.aj.vTurbo, inp.up || c.turboActivo);
+    if (c.turboActivo && !this.turboAntes) sonido.turbo();
+    this.turboAntes = c.turboActivo;
 
     // Dónde estoy respecto a la pista
     this.idx = P.cercano(c.x, c.z, this.idx);
@@ -1955,6 +2225,7 @@ class Carrera {
     const vn = c.vx * nx + c.vz * nz;
     if (vn * signo > 0) { c.vx -= 1.3 * vn * nx; c.vz -= 1.3 * vn * nz; }
     c.vx *= 0.97; c.vz *= 0.97;
+    if (c === this.coche && Math.abs(vn) > 2) sonido.golpe();
     const d = Math.atan2(Math.sin(P.yaw(i) - c.yaw), Math.cos(P.yaw(i) - c.yaw));
     c.yaw += d * 0.08; // así no te quedas pegado a la valla mirando hacia ella
     c.sincronizar();
@@ -1995,6 +2266,7 @@ class Carrera {
     if (!P.cerrado) { // punto a punto: se cruzan los puntos de control en orden y el último es la meta
       if (this.acum < P.cps[this.sigCp]) return;
       this.ultimoCp = this.sigCp;
+      sonido.punto();
       this.acumCp = P.cps[this.sigCp];
       if (this.sigCp === P.cps.length - 1) return this.terminar();
       this.sigCp++;
@@ -2004,6 +2276,7 @@ class Carrera {
     const objetivo = this.sigCp === 0 ? this.vuelta * n : (this.vuelta - 1) * n + P.cps[this.sigCp];
     if (this.acum < objetivo) return;
     this.ultimoCp = this.sigCp;
+    sonido.punto();
     this.acumCp = objetivo;
     if (this.sigCp === 0) {
       this.vuelta++;
@@ -2016,6 +2289,7 @@ class Carrera {
   morir(cae) {  // (antes se llamaba "destruir" y pisaba a la función que quita la escucha del teclado)
     const c = this.coche;
     this.estado = 'muerto';
+    sonido.choque();
     this.espera = T_REAPARECER;
     this.cae = cae;
     this.vy = 0;
@@ -2044,6 +2318,7 @@ class Carrera {
   terminar() {
     this.estado = 'fin';
     this.tFinal = this.tiempo;
+    sonido.victoria();
     if (this.red) this.red.enviarFin(this.tiempo);
     this.mostrarResultados();
   }
@@ -2251,6 +2526,10 @@ class Garaje {
 // Punto de entrada: renderizador, menús y paso entre pantallas.
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
+// Three.js 0.160 usa otro manejo del color que r128: lo dejamos igual que en la versión de una sola página
+if (THREE.ColorManagement) THREE.ColorManagement.enabled = false;
+if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+if ('useLegacyLights' in renderer) renderer.useLegacyLights = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 document.body.prepend(renderer.domElement);
@@ -2267,6 +2546,7 @@ function poner(m, hud = 'solitario') { modo = m; document.body.dataset.modo = m;
 function aMenu() { poner('menu'); garaje.mostrar(cargarPers()); }
 
 function pararJuego() {
+  sonido.motorParar();
   if (partida) { partida.destruir(); partida = null; }
   if (carrera) { carrera.destruir(); carrera = null; }
 }
@@ -2284,7 +2564,46 @@ function menuPrincipal() {
     { texto: 'Solitario', alClick: menuNiveles },
     { texto: 'Multijugador', alClick: menuMultijugador },
     { texto: 'Garaje', alClick: abrirGaraje },
+    { texto: 'Música', alClick: menuMusica },
   ]);
+}
+
+// ---------- Música ----------
+function menuMusica(aviso = '') {
+  const m = sonido.musica;
+  const ahora = m.tipo === 'juego' ? 'música del juego' : m.tipo === 'ninguna' ? 'sin música'
+    : m.tipo === 'archivo' ? 'tu canción: ' + sonido.nombreArchivo : 'enlace de ' + (enlaceAReproductor(m.valor) || {}).app;
+  mostrarMensaje('<h1>Música</h1><p>Ahora suena: ' + escapar(ahora) + '</p>' + aviso, [
+    { texto: 'Subir canción de mi ordenador', alClick: () => sonido.elegirArchivo(() => menuMusica()) },
+    { texto: 'Pegar enlace (Spotify, YouTube...)', alClick: menuEnlaceMusica },
+    { texto: 'Música del juego', alClick: () => { sonido.activar(); sonido.ponerMusica({ tipo: 'juego' }); menuMusica(); } },
+    { texto: 'Sin música', alClick: () => { sonido.ponerMusica({ tipo: 'ninguna' }); menuMusica(); } },
+    { texto: 'Volver', alClick: menuPrincipal },
+  ]);
+}
+
+function menuEnlaceMusica(aviso = '') {
+  mostrarMensaje('<h1>Enlace de música</h1><p>En Spotify (o YouTube) busca la canción, pulsa Compartir → Copiar enlace y pégalo aquí</p>' + aviso, [
+    { texto: 'Poner', alClick: ponerEnlace },
+    { texto: 'Volver', alClick: () => menuMusica() },
+  ]);
+  const campo = document.createElement('input');
+  campo.id = 'enlace';
+  campo.className = 'ancho';
+  campo.placeholder = 'https://open.spotify.com/track/...';
+  campo.autocomplete = 'off';
+  campo.onkeydown = e => { if (e.key === 'Enter') ponerEnlace(); };
+  const el = document.getElementById('mensaje');
+  el.insertBefore(campo, el.querySelector('button'));
+  campo.focus();
+}
+
+function ponerEnlace() {
+  const texto = document.getElementById('enlace').value.trim();
+  if (!enlaceAReproductor(texto)) return menuEnlaceMusica('<p>Ese enlace no vale. Prueba con uno de Spotify, YouTube, SoundCloud o Apple Music.</p>');
+  sonido.activar();
+  sonido.ponerMusica({ tipo: 'enlace', valor: texto });
+  menuMusica('<p>Aparece un reproductor abajo a la izquierda: dale a ▶ y luego haz clic en el juego.</p>');
 }
 
 function menuNiveles() {
@@ -2485,6 +2804,12 @@ function bucle(ahora) {
   }
   requestAnimationFrame(bucle);
 }
+
+// El navegador solo deja sonar tras un clic o una tecla
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => sonido.activar());
+document.getElementById('sonido-btn').onclick = e => { sonido.alternarSilencio(); e.currentTarget.blur(); };
+addEventListener('keydown', e => { if (e.code === 'KeyM' && e.target.tagName !== 'INPUT') sonido.alternarSilencio(); });
+sonido.refrescarBoton();
 
 menuPrincipal();
 requestAnimationFrame(bucle);

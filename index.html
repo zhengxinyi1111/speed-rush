@@ -114,6 +114,13 @@ body:not([data-modo="juego"]) #repeticion-btn { display: none !important; }
 #mensaje > input { flex: 0 0 auto; }
 #mensaje button { min-width: 150px; }
 
+/* Si el contenido es más alto que la pantalla, se empieza desde arriba (y se puede bajar); con tablas largas, los botones van justo debajo del título */
+#mensaje { align-content: flex-start; }
+@supports (align-content: safe center) { #mensaje { align-content: safe center; } }
+#mensaje.larga > h1, #mensaje.larga > p { order: -2; }
+#mensaje.larga > button { order: -1; }
+#mensaje.larga > table { flex: 0 0 100%; }
+
 #info { top: calc(14px + env(safe-area-inset-top, 0px)); }
 #progreso { top: calc(18px + env(safe-area-inset-top, 0px)); }
 
@@ -2783,6 +2790,8 @@ function mostrarMensaje(html, botones = []) {
     else { btn.textContent = T(b.texto); btn.onclick = b.alClick; }
     el.appendChild(btn);
   }
+  el.classList.toggle('larga', el.querySelectorAll('tr').length > 8); // pantallas con tablas largas: los botones van arriba
+  el.scrollTop = 0;
   el.style.display = 'flex';
   document.body.classList.add('mensaje'); // mientras hay un mensaje, los botones táctiles se esconden
 }
@@ -4734,7 +4743,7 @@ function pantallaInicio() {
   cerrarSala();
   modoJuego = '';
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 26 · opciones en horizontal</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 27 · Volver siempre a la vista</p>', [
     { texto: 'Menú', alClick: menuLista },
   ]);
 }

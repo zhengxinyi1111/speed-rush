@@ -1883,6 +1883,20 @@ CIRCUITOS.push(
   }),
 );
 
+// ----- Punto a punto de los paisajes nuevos (mismo ambiente que su versión con vueltas) -----
+const [RUTA_DESIERTO, RUTA_MONTANA, RUTA_NIEVE] = CIRCUITOS.filter(c => c.abierto);
+const rutaNueva = (id, nombre, paisaje, ruta, datos) => {
+  const b = CIRCUITOS.find(c => c.id === paisaje);
+  const { base, dificultad, ...ambiente } = b;
+  CIRCUITOS.push({ ...ambiente, id, nombre, abierto: true, vueltas: 1, puntos: variante(ruta.puntos, { espejo: datos.espejo }),
+    obstaculos: ruta.obstaculos, barrancos: datos.barrancos || [], semilla: datos.semilla });
+};
+rutaNueva(111, 'Ruta urbana', 101, RUTA_DESIERTO, { espejo: true, semilla: 201 });
+rutaNueva(112, 'Ruta nocturna', 102, RUTA_NIEVE, { espejo: false, semilla: 202, barrancos: [{ desde: 0.25, hasta: 0.37, lado: 1 }, { desde: 0.6, hasta: 0.72, lado: -1 }] });
+rutaNueva(113, 'Ruta de tormenta', 103, RUTA_MONTANA, { espejo: false, semilla: 203, barrancos: [{ desde: 0.4, hasta: 0.52, lado: -1 }] });
+rutaNueva(114, 'Ruta lluviosa', 104, RUTA_MONTANA, { espejo: true, semilla: 204, barrancos: [{ desde: 0.15, hasta: 0.27, lado: -1 }, { desde: 0.7, hasta: 0.82, lado: 1 }] });
+rutaNueva(115, 'Ruta de fuego', 105, RUTA_NIEVE, { espejo: true, semilla: 205, barrancos: [{ desde: 0.3, hasta: 0.42, lado: 1 }, { desde: 0.8, hasta: 0.9, lado: -1 }] });
+
 // ----- Dificultades -----
 // Cada circuito con vueltas (Dunas, Sierra, Lago helado) existe en 4 dificultades. Lo que cambia es la forma de la pista.
 // Difícil es la forma irregular de arriba. Las otras tres se dibujan con [grados, metros desde el centro]:
@@ -3443,7 +3457,7 @@ function menuPrincipal() {
   pararJuego();
   cerrarSala();
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 13 · urbano, noche, lluvia, tormenta y fuego también en solitario</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 14 · circuitos nuevos también punto a punto</p>', [
     { texto: 'Solitario', alClick: menuNiveles },
     { texto: 'Multijugador', alClick: menuMultijugador },
     { texto: 'Garaje', alClick: abrirGaraje },

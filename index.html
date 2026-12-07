@@ -1530,11 +1530,18 @@ const FILAS_IDIOMA = [
 ["Elige al menos 2 mapas.", "Choose at least 2 maps.", "请至少选择2张地图。", "Tria almenys 2 mapes."],
 ["Listo", "Done", "完成", "Fet"],
 ["Mapas de siempre", "Default maps", "默认地图", "Mapes de sempre"],
-["Elegir otro mapa (juego libre)", "Choose another map (free play)", "选择其他地图(自由游戏)", "Triar un altre mapa (joc lliure)"]
+["Elegir otro mapa (juego libre)", "Choose another map (free play)", "选择其他地图(自由游戏)", "Triar un altre mapa (joc lliure)"],
+["Ruta con niebla", "Foggy route", "浓雾路线", "Ruta amb boira"],
+["Ruta del atardecer", "Sunset route", "黄昏路线", "Ruta de la posta de sol"],
+["Ruta de ventisca", "Blizzard route", "暴风雪路线", "Ruta de ventada de neu"],
+["Ruta de túneles", "Tunnel route", "隧道路线", "Ruta de túnels"],
+["Elige el juego", "Choose the game", "选择游戏", "Tria el joc"],
+["Solo en solitario", "Single player only", "仅限单人", "Només en solitari"],
+["🎮 {0}", "🎮 {0}", "🎮 {0}", "🎮 {0}"]
 ];
 
 // Palabras sueltas que se traducen aunque estén dentro de otra frase (nombres de circuitos, etc.)
-const NOMBRES_IDIOMA = ['Ruta del desierto', 'Paso de montaña', 'Ruta nevada', 'Ruta urbana', 'Ruta nocturna', 'Ruta de tormenta', 'Ruta lluviosa', 'Ruta de fuego',
+const NOMBRES_IDIOMA = ['Ruta del desierto', 'Paso de montaña', 'Ruta nevada', 'Ruta urbana', 'Ruta nocturna', 'Ruta de tormenta', 'Ruta lluviosa', 'Ruta de fuego', 'Ruta con niebla', 'Ruta del atardecer', 'Ruta de ventisca', 'Ruta de túneles',
   'Lago helado', 'Desierto', 'Montaña', 'Nieve', 'Autopista', 'Dunas', 'Sierra', 'Urbano', 'Noche', 'Tormenta', 'Lluvia', 'Fuego', 'Niebla', 'Atardecer', 'Ventisca', 'Túneles',
   'Fácil', 'Medio', 'Difícil', 'Experto', '(punta a punta)', '(anfitrión)', '✔ listo'];
 
@@ -2581,6 +2588,10 @@ rutaNueva(111, 'Ruta urbana', 101, RUTA_DESIERTO, { espejo: true, semilla: 201 }
 rutaNueva(112, 'Ruta nocturna', 102, RUTA_NIEVE, { espejo: false, semilla: 202, barrancos: [{ desde: 0.25, hasta: 0.37, lado: 1 }, { desde: 0.6, hasta: 0.72, lado: -1 }] });
 rutaNueva(113, 'Ruta de tormenta', 103, RUTA_MONTANA, { espejo: false, semilla: 203, barrancos: [{ desde: 0.4, hasta: 0.52, lado: -1 }] });
 rutaNueva(114, 'Ruta lluviosa', 104, RUTA_MONTANA, { espejo: true, semilla: 204, barrancos: [{ desde: 0.15, hasta: 0.27, lado: -1 }, { desde: 0.7, hasta: 0.82, lado: 1 }] });
+rutaNueva(116, 'Ruta con niebla', 106, RUTA_MONTANA, { espejo: true, semilla: 206, barrancos: [{ desde: 0.3, hasta: 0.4, lado: 1 }] });
+rutaNueva(117, 'Ruta del atardecer', 107, RUTA_DESIERTO, { espejo: false, semilla: 207, barrancos: [{ desde: 0.2, hasta: 0.3, lado: -1 }, { desde: 0.65, hasta: 0.75, lado: 1 }] });
+rutaNueva(118, 'Ruta de ventisca', 108, RUTA_NIEVE, { espejo: false, semilla: 208 });
+rutaNueva(119, 'Ruta de túneles', 109, RUTA_DESIERTO, { espejo: true, semilla: 209 });
 rutaNueva(115, 'Ruta de fuego', 105, RUTA_NIEVE, { espejo: true, semilla: 205, barrancos: [{ desde: 0.3, hasta: 0.42, lado: 1 }, { desde: 0.8, hasta: 0.9, lado: -1 }] });
 
 // ----- Dificultades -----
@@ -3260,6 +3271,10 @@ function nuevoJugador(id, pers, slot) {
   return { id, pers, slot, listo: false, ult: null, ver: 0, fin: null, voto: null };
 }
 
+// Juegos de "Otros juegos" que se pueden jugar en una sala ('' = carrera normal)
+const MODOS_SALA = ['', 'eliminacion', 'monedas', 'supervivencia', 'turbo'];
+const limpiarModo = m => (MODOS_SALA.includes(m) ? m : '');
+
 class Sala {
   constructor(pers) {
     this.pers = limpiarPers(pers);
@@ -3268,6 +3283,7 @@ class Sala {
     this.yo = '';                   // mi identificador dentro de la sala
     this.jugadores = new Map();     // id -> jugador (yo incluido)
     this.circuito = 1;
+    this.modo = '';
     this.enCarrera = false;
     this.alRayo = () => {};          // otro jugador te ha lanzado un rayo
     this.alCambiar = () => {};      // cambió la lista de jugadores, los "listo" o el circuito
@@ -3303,10 +3319,11 @@ class Sala {
   }
 
   // ---------- Anfitrión ----------
-  async crear(circuitoId) {
+  async crear(circuitoId, modo = '') {
     const Peer = await cargarPeer();
     this.esAnfitrion = true;
     this.circuito = circuitoId;
+    this.modo = limpiarModo(modo);
     this.yo = 'h';
     this.jugadores.set('h', nuevoJugador('h', this.pers, 0));
     for (let intento = 0; ; intento++) {
@@ -3362,7 +3379,7 @@ class Sala {
 
   mensajeSala() {
     return {
-      t: 'sala', circuito: this.circuito, enCarrera: this.enCarrera,
+      t: 'sala', circuito: this.circuito, modo: this.modo, enCarrera: this.enCarrera,
       ganador: this.mapaGanador(),
       jugadores: [...this.jugadores.values()].map(j => ({ id: j.id, pers: j.pers, slot: j.slot, listo: j.listo, voto: j.id === 'h' ? this.circuito : j.voto })),
     };
@@ -3397,7 +3414,7 @@ class Sala {
     this.circuito = this.mapaGanador();
     this.enCarrera = true;
     this.reiniciarDatos();
-    this.difundir({ t: 'empezar', circuito: this.circuito });
+    this.difundir({ t: 'empezar', circuito: this.circuito, modo: this.modo });
   }
 
   reiniciarDatos() {
@@ -3440,7 +3457,8 @@ class Sala {
       this.enCarrera = true;
       this.reiniciarDatos();
       this.circuito = m.circuito;
-      this.alEmpezar({ circuito: m.circuito });
+      this.modo = limpiarModo(m.modo);
+      this.alEmpezar({ circuito: m.circuito, modo: this.modo });
     } else if (m.t === 'estado') {
       for (const e of m.p) {
         const j = this.jugadores.get(e.id);
@@ -3451,6 +3469,7 @@ class Sala {
 
   aplicarSala(m) {
     this.circuito = m.circuito;
+    this.modo = limpiarModo(m.modo);
     this.ganadorRecibido = m.ganador;
     this.enCarrera = m.enCarrera;
     const nuevo = new Map();
@@ -3691,7 +3710,10 @@ function acabarModo(c, titulo, lineas, premio) {
   c.tFinal = c.tiempo;
   c.premio = premio;
   mostrarMonedas(sumarMonedas(premio));
-  mostrarMensaje(`<h1>${titulo}</h1>` + lineas.map(l => `<p>${l}</p>`).join('') + `<p>+${premio} 🪙</p>`, [
+  mostrarMensaje(`<h1>${titulo}</h1>` + lineas.map(l => `<p>${l}</p>`).join('') + `<p>+${premio} 🪙</p>`, c.red ? [
+    { texto: 'Volver a la sala', alClick: () => c.reiniciar() }, // en una sala se vuelve a la sala de espera
+    { texto: 'Salir de la sala', alClick: () => c.salir() },
+  ] : [
     { texto: 'Otra vez', alClick: () => c.reiniciar() },
     { texto: 'Elegir circuito', alClick: () => c.salir() },
   ]);
@@ -3705,11 +3727,11 @@ class Eliminacion {
     this.sig = 20;       // en qué segundo sale el próximo
     this.avisado = false;
     this.fuera = 0;
-    this.total = c.rivales.length;
+    this.total = c.rivales.length + c.remotos.size;
   }
 
   texto() {
-    return 'Quedan ' + (this.c.rivales.length + 1) + ' coches · sale el último en ' + Math.max(0, Math.ceil(this.sig - this.t)) + ' s';
+    return 'Quedan ' + (this.c.rivales.length + this.c.remotos.size + 1) + ' coches · sale el último en ' + Math.max(0, Math.ceil(this.sig - this.t)) + ' s';
   }
 
   actualizar(dt) {
@@ -3720,20 +3742,27 @@ class Eliminacion {
     if (this.t < this.sig) return;
     this.avisado = false;
     this.sig += Math.max(12, 20 - 2 * this.fuera);
-    const lista = [{ yo: true, acum: c.acum }, ...c.rivales.map(r => ({ r, acum: r.acum }))].sort((a, b) => a.acum - b.acum);
+    const lista = [{ yo: true, acum: c.acum }, ...c.rivales.map(r => ({ r, acum: r.acum })), ...[...c.remotos].map(([id, r]) => ({ r, id, acum: r.acum }))].sort((a, b) => a.acum - b.acum);
     const ultimo = lista[0];
     if (ultimo.yo) {
       sonido.derrota();
       return acabarModo(c, 'ELIMINADO', ['Eras el último de la carrera', 'Has sobrevivido ' + this.fuera + ' eliminaciones'], 3 * this.fuera);
     }
     const r = ultimo.r;
-    c.piezas.explotar(r.coche.x, r.coche.z, 0, 0);
-    c.escena.remove(r.coche.modelo);
-    c.rivales = c.rivales.filter(x => x !== r);
+    if (ultimo.id) { // otro jugador de la sala
+      c.piezas.explotar(r.x, r.z, 0, 0);
+      c.escena.remove(r.modelo);
+      c.remotos.delete(ultimo.id);
+      c.eliminados.add(ultimo.id);
+    } else {
+      c.piezas.explotar(r.coche.x, r.coche.z, 0, 0);
+      c.escena.remove(r.coche.modelo);
+      c.rivales = c.rivales.filter(x => x !== r);
+    }
     this.fuera++;
     sonido.choque();
     mostrarAlerta('❌ Eliminado: ' + r.nombre, 2500);
-    if (!c.rivales.length) {
+    if (!c.rivales.length && !c.remotos.size) {
       sonido.victoria();
       contarDistinto('modos', 'eliminacion');
       acabarModo(c, '¡GANASTE!', ['Eres el último coche en pie'], 20 + 10 * this.total);
@@ -3962,6 +3991,7 @@ class Carrera {
     this.tYa = 0;
     this.tFinal = null;                   // tu tiempo al llegar a meta
     this.opc = opciones;
+    this.eliminados = new Set(); // jugadores de la sala que ya han salido en el modo Eliminación
     this.extra = ''; // frase extra en la pantalla de resultados
     const slotJ = red && red.jugadores.size > 1 ? red.miSlot : opciones.slotJugador !== undefined ? opciones.slotJugador : Math.min(2, nRivales); // casilla de salida del jugador
     this.rivales = this.crearRivales(nRivales, slotJ, pers);
@@ -4390,7 +4420,7 @@ class Carrera {
     const R = this.red;
     let cambio = false;
     for (const j of R.jugadores.values()) {
-      if (j.id === R.yo || this.remotos.has(j.id)) continue;
+      if (j.id === R.yo || this.remotos.has(j.id) || (this.eliminados && this.eliminados.has(j.id))) continue;
       const r = new Remoto(j, this.pista);
       this.escena.add(r.modelo);
       this.remotos.set(j.id, r);
@@ -4671,6 +4701,8 @@ let partida = null, carrera = null, sala = null;
 let modoJuego = ''; // '' = normal · si no, el juego de "Otros juegos" que se está eligiendo (contrarreloj, eliminacion...)
 let campeonato = null; // el campeonato en marcha: { dif, i, puntos }
 let modo = 'menu', nivel = 0, circuito = 0, rivales = 3, rivalesIA = 3, practica = 3;
+let modoSala = ''; // juego de "Otros juegos" de la sala que se está creando ('' = carrera normal)
+let origenSala = 'multi'; // desde dónde se entró a las salas: 'multi' (Multijugador) u 'otros' (Otros juegos)
 let votando = false; // true mientras un invitado elige su voto de mapa
 let enEspera = false; // true mientras se ve la sala de espera (para refrescarla cuando entra o sale alguien)
 
@@ -4695,7 +4727,7 @@ function pantallaInicio() {
   cerrarSala();
   modoJuego = '';
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 23 · votar mapas, campeonato a tu gusto</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 24 · juegos en sala y más rutas</p>', [
     { texto: 'Menú', alClick: menuLista },
   ]);
 }
@@ -4704,6 +4736,7 @@ function menuLista() {
   pararJuego();
   cerrarSala();
   modoJuego = '';
+  modoSala = '';
   aMenu();
   mostrarMensaje('<h1>SPEED RUSH</h1>', [
     { texto: 'Solitario', alClick: menuNiveles },
@@ -4725,13 +4758,43 @@ function menuOtros() {
   ]);
 }
 
+// Otros juegos: igual que Multijugador (crear sala, unirse, IA), pero eligiendo el juego
 function menuOtrosJuegos() {
+  cerrarSala();
   modoJuego = '';
+  modoSala = '';
+  origenSala = 'otros';
   mostrarMensaje('<h1>Otros juegos</h1>', [
+    { texto: 'Crear sala', alClick: menuJuegosSala },
+    { texto: 'Unirse a una sala', alClick: () => menuUnirse() },
+    { texto: 'Jugar con la IA', alClick: menuJuegosIA },
+    { texto: 'Volver', alClick: menuOtros },
+  ]);
+}
+
+// Juegos que se pueden jugar en una sala (el resto son solo para un jugador)
+function menuJuegosSala() {
+  modoJuego = '';
+  modoSala = '';
+  mostrarMensaje('<h1>Crear sala</h1><p>Elige el juego</p>', [
+    ...Object.keys(MODOS).map(clave => MODOS_SALA.includes(clave)
+      ? { texto: MODOS[clave].nombre, alClick: () => { modoSala = clave; menuFormato(); } }
+      : { texto: MODOS[clave].nombre, desactivado: true, etiqueta: 'Solo en solitario' }),
+    { texto: 'Campeonato', desactivado: true, etiqueta: 'Solo en solitario' },
+    { texto: 'Desafío diario', desactivado: true, etiqueta: 'Solo en solitario' },
+    { texto: 'Volver', alClick: menuOtrosJuegos },
+  ]);
+}
+
+// Los juegos contra la IA / en solitario
+function menuJuegosIA() {
+  modoJuego = '';
+  modoSala = '';
+  mostrarMensaje('<h1>Jugar con la IA</h1>', [
     ...Object.keys(MODOS).map(clave => ({ texto: MODOS[clave].nombre, alClick: () => menuModo(clave) })),
     { texto: 'Campeonato', alClick: menuCampeonato },
     { texto: 'Desafío diario' + (leerMarca('diario:' + fechaDeHoy()) ? '  ✅' : ''), alClick: menuDiario },
-    { texto: 'Volver', alClick: menuOtros },
+    { texto: 'Volver', alClick: menuOtrosJuegos },
   ]);
 }
 
@@ -4838,6 +4901,8 @@ function iniciar() { // también es el "Reintentar"
 // ---------- Multijugador: menús ----------
 function menuMultijugador() {
   cerrarSala();
+  modoSala = '';
+  origenSala = 'multi';
   mostrarMensaje('<h1>Multijugador</h1>', [
     { texto: 'Crear sala', alClick: menuFormato },
     { texto: 'Unirse a una sala', alClick: () => menuUnirse() },
@@ -4856,13 +4921,16 @@ function menuIA() {
   ]);
 }
 
+const volverDeSalas = () => (origenSala === 'otros' ? menuOtrosJuegos() : menuMultijugador());
+
 function menuFormato() {
   enEspera = false;
-  mostrarMensaje('<h1>Formato de carrera</h1>', [
-    { texto: 'Coches rivales: ' + rivales, alClick: () => { rivales = (rivales + 1) % 4; menuFormato(); } },
+  const juego = modoSala ? MODOS[modoSala] : null;
+  mostrarMensaje('<h1>' + (juego ? juego.nombre : 'Formato de carrera') + '</h1>' + (juego ? '<p>' + juego.texto + '</p>' : ''), [
+    ...(juego ? [] : [{ texto: 'Coches rivales: ' + rivales, alClick: () => { rivales = (rivales + 1) % 4; menuFormato(); } }]),
     { texto: 'Circuito con vueltas', alClick: () => menuCircuitos(false) },
-    { texto: 'Punta a punta', alClick: () => menuCircuitos(true) },
-    { texto: 'Volver', alClick: () => (sala ? menuEspera() : menuMultijugador()) },
+    ...(!juego || juego.formatos.includes('punto') ? [{ texto: 'Punta a punta', alClick: () => menuCircuitos(true) }] : []),
+    { texto: 'Volver', alClick: () => (sala ? menuEspera() : modoSala ? menuJuegosSala() : volverDeSalas()) },
   ]);
 }
 
@@ -4884,7 +4952,7 @@ function menuModo(clave) {
   mostrarMensaje('<h1>' + m.nombre + '</h1><p>' + m.texto + '</p>', [
     { texto: 'Circuito con vueltas', alClick: () => menuCircuitos(false) },
     { texto: 'Punta a punta', alClick: () => menuCircuitos(true) },
-    { texto: 'Volver', alClick: menuOtrosJuegos },
+    { texto: 'Volver', alClick: menuJuegosIA },
   ]);
 }
 
@@ -4920,7 +4988,7 @@ function menuCampeonato() {
   mostrarMensaje('<h1>Campeonato</h1><p>' + mapasCamp.length + ' carreras seguidas (' + mapasCamp.join(', ') + ') contra 5 rivales. Ganas puntos según tu posición</p>', [
     ...DIFICULTADES.map(d => ({ texto: d + ' · ' + descripcion[d], alClick: () => empezarCampeonato(d) })),
     { texto: 'Elegir los mapas', alClick: () => menuMapasCamp() },
-    { texto: 'Volver', alClick: menuOtrosJuegos },
+    { texto: 'Volver', alClick: menuJuegosIA },
   ]);
 }
 
@@ -4997,7 +5065,7 @@ function menuDiario() {
     '<p>Llega el primero para ganar +' + d.premio + ' 🪙 (una vez al día)</p><p>' + (hecho ? '✅ ¡Ya lo has superado hoy!' : 'Todavía no lo has superado hoy') + '</p>', [
     { texto: hecho ? 'Jugar otra vez' : 'Jugar', alClick: jugarDiario },
     { texto: 'Elegir otro mapa (juego libre)', alClick: menuIA },
-    { texto: 'Volver', alClick: menuOtrosJuegos },
+    { texto: 'Volver', alClick: menuJuegosIA },
   ]);
 }
 
@@ -5013,7 +5081,7 @@ function jugarDiario() {
 
 // Atrás desde la lista de circuitos de un juego de "Otros juegos"
 function volverDeCircuitos() {
-  if (MODOS[modoJuego].formatos.length === 1) menuOtrosJuegos();
+  if (MODOS[modoJuego].formatos.length === 1) menuJuegosIA();
   else menuModo(modoJuego);
 }
 
@@ -5022,7 +5090,7 @@ function menuCircuitos(abierto, ia = false) {
   const rv = ia ? rivalesIA + (rivalesIA > 1 ? ' coches' : ' coche') + ' de la IA' : rivales ? rivales + (rivales > 1 ? ' rivales' : ' rival') + ' del ordenador (solo si estás solo en la sala)' : 'sin rivales del ordenador';
   // Con vueltas: se elige el paisaje (se muestra el "Difícil" de cada uno) y después la dificultad. Punta a punta: directo.
   const lista = CIRCUITOS.filter(c => !!c.abierto === abierto && (abierto || c.dificultad === 'Difícil'));
-  mostrarMensaje('<h1>Elige circuito</h1><p>' + (abierto ? 'De la salida a la meta' : '3 vueltas') + ' · ' + (modoJuego ? MODOS[modoJuego].texto : rv) + '</p>', [
+  mostrarMensaje('<h1>Elige circuito</h1><p>' + (abierto ? 'De la salida a la meta' : '3 vueltas') + ' · ' + (modoJuego ? MODOS[modoJuego].texto : modoSala ? MODOS[modoSala].texto : rv) + '</p>', [
     ...lista.map((c, i) => ({
       texto: abierto ? (i + 1) + ' · ' + c.nombre + marcaRecord(c) : c.base,
       alClick: () => (abierto ? elegirCircuito(c, ia) : menuDificultad(c.base, ia)),
@@ -5054,7 +5122,7 @@ function elegirCircuito(c, ia) {
 
 // puedeJugarSolo: si falla al crear la sala, se ofrece practicar sin conexión contra los coches del ordenador
 function errorRed(e, puedeJugarSolo = false) {
-  const botones = [{ texto: 'Volver', alClick: menuMultijugador }];
+  const botones = [{ texto: 'Volver', alClick: volverDeSalas }];
   if (puedeJugarSolo) botones.unshift({ texto: 'Jugar solo sin conexión', alClick: () => { practica = rivales; jugarSinSala(); } });
   mostrarMensaje('<h1>Sin conexión</h1><p>' + escapar(mensajeError(e)) + '</p>' +
     (puedeJugarSolo ? '<p>Mientras tanto puedes practicar este circuito solo.</p>' : ''), botones);
@@ -5084,7 +5152,7 @@ function configurarSala() {
 async function crearSala() {
   mostrarMensaje('<h1>Creando sala…</h1>');
   const nueva = new Sala(cargarPers());
-  try { await nueva.crear(CIRCUITOS[circuito].id); }
+  try { await nueva.crear(CIRCUITOS[circuito].id, modoSala); }
   catch (e) { nueva.salir(); return errorRed(e, true); }
   sala = nueva;
   configurarSala();
@@ -5094,7 +5162,7 @@ async function crearSala() {
 function menuUnirse(aviso = '') {
   mostrarMensaje('<h1>Unirse a una sala</h1><p>Escribe el código que te ha dado tu amigo</p>' + aviso, [
     { texto: 'Entrar', alClick: unirse },
-    { texto: 'Volver', alClick: menuMultijugador },
+    { texto: 'Volver', alClick: volverDeSalas },
   ]);
   const campo = document.createElement('input');
   campo.id = 'codigo';
@@ -5157,14 +5225,14 @@ function menuEspera() {
   mostrarMensaje(
     '<h1>Sala <span class="codigo">' + sala.codigo + '</span></h1>' +
     (sala.esAnfitrion ? '<p>Pasa este código a tus amigos (máximo 8 jugadores)</p>' : '<p>Esperando a que el anfitrión empiece</p>') +
-    '<p>' + escapar(ganadorC.nombre) + ' · ' + formato + '</p><div class="jugadores">' + lista + '</div>' + solo, botones);
+    '<p>' + escapar(ganadorC.nombre) + ' · ' + formato + '</p>' + (sala.modo ? '<p>🎮 ' + MODOS[sala.modo].nombre + '</p>' : '') + '<div class="jugadores">' + lista + '</div>' + solo, botones);
 }
 
 // ---------- Multijugador: carrera ----------
 function empezarCarrera() {
   const solo = sala.jugadores.size === 1;
   sala.empezar();
-  iniciarCarreraRed(sala.circuito, solo ? rivales : 0);
+  iniciarCarreraRed(sala.circuito, solo ? (sala.modo ? MODOS[sala.modo].rivales : rivales) : 0);
 }
 
 function iniciarCarreraRed(circuitoId, nRivales) {
@@ -5172,7 +5240,10 @@ function iniciarCarreraRed(circuitoId, nRivales) {
   pararJuego();
   circuito = CIRCUITOS.findIndex(c => c.id === circuitoId);
   poner('juego', 'carrera');
-  carrera = new Carrera(CIRCUITOS[circuito], camara, volverASala, menuLista, cargarPers(), nRivales, sala, { alElegirMapa: elegirMapaDeSala });
+  const juego = sala.modo; // juego de "Otros juegos" de la sala ('' = carrera normal)
+  const sinMeta = ['eliminacion', 'monedas', 'supervivencia'].includes(juego);
+  const cfg = sinMeta ? { ...CIRCUITOS[circuito], vueltas: 999 } : CIRCUITOS[circuito];
+  carrera = new Carrera(cfg, camara, volverASala, menuLista, cargarPers(), nRivales, sala, { alElegirMapa: elegirMapaDeSala, ...(juego ? { modo: juego } : {}) });
 }
 
 // En una sala: el anfitrión vuelve a la lista de mapas (sigue en la sala); los demás, a la sala de espera

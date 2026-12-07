@@ -1,0 +1,2435 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SPEED RUSH</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+body { margin: 0; overflow: hidden; background: #000; font-family: system-ui, sans-serif; color: #fff; }
+canvas { display: block; }
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 2px 4px #000; }
+#info { position: absolute; top: 14px; left: 18px; font-size: 22px; font-weight: bold; }
+#vidas { color: #ff4d4d; font-size: 30px; }
+#progreso { position: absolute; top: 18px; right: 22px; width: 240px; text-align: right; font-size: 14px; }
+#pista { position: relative; height: 6px; margin: 22px 0 6px; background: rgba(255,255,255,.35); border-radius: 3px; }
+#pista::after { content: "🏁"; position: absolute; right: -8px; top: -20px; }
+#coche-ico { position: absolute; top: -20px; left: 0; transform: translateX(-50%); font-size: 18px; }
+#turbo { position: absolute; bottom: 24px; left: 50%; width: 280px; height: 14px; transform: translateX(-50%);
+         background: rgba(0,0,0,.5); border: 2px solid #fff; border-radius: 8px; overflow: hidden; }
+#turbo-barra { height: 100%; width: 100%; background: linear-gradient(90deg, #2f9bff, #8fe3ff); }
+#mensaje { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
+           justify-content: center; gap: 12px; text-align: center; background: rgba(0,0,0,.3); text-shadow: 0 2px 6px #000; }
+#mensaje h1 { font-size: 64px; margin: 0; }
+#mensaje p { font-size: 22px; margin: 0; }
+#mensaje button { font-size: 20px; padding: 10px 28px; border: 0; border-radius: 8px; cursor: pointer;
+                  background: #ffd23f; color: #222; font-weight: bold; min-width: 220px; }
+#mensaje button:disabled { background: #777; color: #ccc; cursor: not-allowed; }
+
+canvas { touch-action: none; }
+body:not([data-modo="juego"]) #hud, body:not([data-modo="juego"]) #tactil { display: none; }
+#turbo { bottom: 120px; width: 200px; }
+#tactil { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)); pointer-events: none; z-index: 5; }
+#tactil .grupo { display: flex; gap: 10px; align-items: flex-end; }
+#tactil button { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; width: 72px; height: 72px; font-size: 26px; border: 2px solid #fff; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; }
+#tactil button.g { width: 88px; height: 88px; background: rgba(40,160,70,.65); }
+#tactil button.t { font-size: 13px; background: rgba(47,155,255,.65); }
+#tactil #bpausa { position: fixed; top: calc(84px + env(safe-area-inset-top, 0px)); right: 22px; width: 44px; height: 44px; font-size: 18px; }
+#garaje { position: fixed; top: 0; right: 0; bottom: 0; width: 310px; display: none; flex-direction: column; gap: 8px; padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 16px; overflow-y: auto; box-sizing: border-box; background: rgba(15,20,30,.88); z-index: 6; }
+#garaje h2 { margin: 0 0 4px; font-size: 30px; }
+#garaje label { font-size: 13px; color: #9fb0c8; margin-top: 6px; }
+#garaje input { padding: 8px; font-size: 16px; border-radius: 6px; border: 0; }
+#garaje .fila { display: flex; flex-wrap: wrap; gap: 6px; }
+#garaje .ficha { padding: 8px 12px; border: 2px solid #555; border-radius: 8px; background: #222; color: #fff; cursor: pointer; font-size: 14px; }
+#garaje .muestra { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #444; cursor: pointer; }
+#garaje .sel { border-color: #ffd23f; }
+#garaje .volver { margin-top: 10px; padding: 12px; border: 0; border-radius: 8px; background: #ffd23f; color: #222; font-weight: bold; font-size: 18px; cursor: pointer; }
+@media (max-width: 700px) { #garaje { top: auto; left: 0; width: auto; height: 48vh; } }
+
+#carrera { display: none; font-size: 22px; }
+#minimapa { display: none; position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; width: 180px; height: 180px; background: rgba(0,0,0,.45); border-radius: 10px; }
+body[data-hud="carrera"] #minimapa { display: block; }
+body[data-hud="carrera"] #carrera { display: block; }
+body[data-hud="carrera"] #progreso, body[data-hud="carrera"] #vidas { display: none; }
+body[data-hud="carrera"] #tactil #bpausa { top: calc(204px + env(safe-area-inset-top, 0px)); }
+.tabla { border-collapse: collapse; font-size: 22px; }
+.tabla th, .tabla td { padding: 6px 18px; }
+.tabla .yo { color: #ffd23f; font-weight: bold; }
+body.mensaje #tactil { display: none; }
+#mensaje { overflow-y: auto; }
+@media (max-height: 520px) {
+  #mensaje { gap: 6px; }
+  #mensaje h1 { font-size: 34px; }
+  #mensaje p { font-size: 16px; }
+  #mensaje button { padding: 6px 20px; font-size: 16px; min-width: 180px; }
+  .tabla { font-size: 15px; }
+  .tabla th, .tabla td { padding: 2px 12px; }
+}
+
+.codigo { letter-spacing: 8px; color: #ffd23f; }
+.jugadores { font-size: 22px; line-height: 1.6; }
+.jugadores .yo { color: #ffd23f; font-weight: bold; }
+#mensaje input { font-size: 32px; text-align: center; letter-spacing: 6px; width: 220px; padding: 8px; border: 0; border-radius: 8px; text-transform: uppercase; }
+
+#info { top: calc(14px + env(safe-area-inset-top, 0px)); }
+#progreso { top: calc(18px + env(safe-area-inset-top, 0px)); }
+
+</style>
+</head>
+<body data-modo="menu">
+<div id="hud">
+  <div id="info">
+    <div id="tiempo">00:00.0</div>
+    <div id="vidas"></div>
+    <div id="carrera"></div>
+    <div id="vel">0 km/h</div>
+  </div>
+  <div id="progreso">
+    <div id="pista"><div id="coche-ico">🚗</div></div>
+    <div id="faltan"></div>
+  </div>
+  <canvas id="minimapa" width="180" height="180"></canvas>
+  <div id="turbo"><div id="turbo-barra"></div></div>
+</div>
+<div id="tactil">
+  <div class="grupo"><button data-tecla="ArrowLeft">◀</button><button data-tecla="ArrowRight">▶</button></div>
+  <div class="grupo"><button class="t" data-tecla="Space">TURBO</button><button data-tecla="ArrowDown">▼</button><button class="g" data-tecla="ArrowUp">▲</button></div>
+  <button id="bpausa" data-tecla="Escape">⏸</button>
+</div>
+<div id="garaje"></div>
+<div id="mensaje"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+// ===== js/coche/personalizacion.js =====
+// Personalización del coche (solo estética). Se guarda en localStorage.
+const CLAVE = 'speedrush.personalizacion';
+
+const DEFECTO = {
+  carroceria: '#d62828', ruedaModelo: 'clasica', ruedaColor: '#cccccc',
+  turboColor: '#3399ff', turboEstilo: 'llama', aleron: 'ninguno', nombre: 'Piloto',
+};
+
+const OPCIONES = {
+  carroceria: ['#d62828', '#f77f00', '#fcbf49', '#2a9d8f', '#2a6fdb', '#8e44ad', '#f06595', '#eeeeee', '#222222'],
+  ruedaModelo: ['clasica', 'deportiva', 'ancha'],
+  ruedaColor: ['#cccccc', '#ffd23f', '#d62828', '#2a6fdb', '#39ff14', '#111111'],
+  turboColor: ['#3399ff', '#ff6a00', '#ff2d55', '#39ff14', '#c77dff', '#ffffff'],
+  turboEstilo: ['llama', 'doble', 'estela'],
+  aleron: ['ninguno', 'pequeno', 'grande'],
+};
+
+const ETIQUETAS = {
+  clasica: 'Clásicas', deportiva: 'Deportivas', ancha: 'Anchas',
+  llama: 'Llama', doble: 'Doble', estela: 'Estela',
+  ninguno: 'Sin alerón', pequeno: 'Pequeño', grande: 'Grande',
+};
+
+function cargarPers() {
+  try { return { ...DEFECTO, ...JSON.parse(localStorage.getItem(CLAVE) || '{}') }; }
+  catch (e) { return { ...DEFECTO }; }
+}
+
+function guardarPers(p) {
+  try { localStorage.setItem(CLAVE, JSON.stringify(p)); } catch (e) { /* si no se puede guardar, no pasa nada */ }
+}
+
+// ===== js/coche/modelo.js =====
+// Modelo 3D del coche hecho con formas simples. Recibe la personalización.
+
+const mat_m = c => new THREE.MeshLambertMaterial({ color: c });
+const caja_m = (w, h, l, c, x, y, z) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), mat_m(c));
+  m.position.set(x, y, z);
+  return m;
+};
+
+function crearRueda(modelo, colorLlanta) {
+  const g = new THREE.Group();
+  const ancho = modelo === 'ancha' ? 0.55 : 0.35;
+  const radio = modelo === 'ancha' ? 0.45 : 0.4;
+  const neumatico = new THREE.CylinderGeometry(radio, radio, ancho, 14);
+  neumatico.rotateZ(Math.PI / 2);
+  const llanta = new THREE.CylinderGeometry(radio * 0.6, radio * 0.6, ancho + 0.04, 14);
+  llanta.rotateZ(Math.PI / 2);
+  g.add(new THREE.Mesh(neumatico, mat_m(0x222222)), new THREE.Mesh(llanta, mat_m(colorLlanta)));
+  if (modelo === 'deportiva') { // radios a los dos lados
+    for (const lado of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const r = caja_m(0.04, 0.7, 0.07, 0x111111, lado * (ancho / 2 + 0.04), 0, 0);
+      r.rotation.x = (i * Math.PI) / 3;
+      g.add(r);
+    }
+  }
+  return g;
+}
+
+// Llama/estela del turbo: sale por detrás (el coche mira hacia -Z)
+function crearTurbo(color, estilo) {
+  const g = new THREE.Group();
+  g.position.set(0, 0.6, 2.1);
+  const m = new THREE.MeshBasicMaterial({ color });
+  const cono = (x, r, largo) => {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(r, largo, 8), m);
+    c.rotation.x = Math.PI / 2;
+    c.position.set(x, 0, largo / 2);
+    g.add(c);
+  };
+  if (estilo === 'doble') { cono(-0.55, 0.17, 1.4); cono(0.55, 0.17, 1.4); }
+  else if (estilo === 'estela') {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 4), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6 }));
+    b.position.z = 2;
+    g.add(b);
+  } else cono(0, 0.3, 1.6);
+  g.visible = false;
+  return g;
+}
+
+function crearAleron(tipo, color) {
+  const g = new THREE.Group();
+  if (tipo !== 'pequeno' && tipo !== 'grande') return g;
+  const grande = tipo === 'grande';
+  const h = grande ? 0.75 : 0.35;
+  for (const x of [-0.6, 0.6]) g.add(caja_m(0.1, h, 0.1, 0x222222, x, 0.95 + h / 2, 1.8));
+  g.add(caja_m(grande ? 2.1 : 1.8, 0.08, grande ? 0.8 : 0.5, color, 0, 0.95 + h + 0.04, 1.8));
+  return g;
+}
+
+function crearModeloCoche(p = DEFECTO) {
+  const g = new THREE.Group();
+  g.add(caja_m(2, 0.7, 4.2, p.carroceria, 0, 0.65, 0));
+  g.add(caja_m(1.7, 0.6, 2, 0x9ad7ff, 0, 1.25, -0.2));
+  const x = p.ruedaModelo === 'ancha' ? 1.05 : 1;
+  for (const lado of [-1, 1]) for (const z of [-1.4, 1.4]) {
+    const r = crearRueda(p.ruedaModelo, p.ruedaColor);
+    r.position.set(lado * x, 0.4, z);
+    g.add(r);
+  }
+  const turbo = crearTurbo(p.turboColor, p.turboEstilo);
+  g.add(turbo, crearAleron(p.aleron, p.carroceria));
+  g.userData.llama = turbo;
+  return g;
+}
+
+// ===== js/coche/controles.js =====
+// Lee el teclado: flechas o WASD para conducir, Espacio = turbo.
+const teclas = new Set();
+const oyentes = new Set();
+const BLOQUEADAS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+
+addEventListener('keydown', e => {
+  if (BLOQUEADAS.includes(e.code)) e.preventDefault(); // evita que la página haga scroll
+  if (e.repeat) return;
+  teclas.add(e.code);
+  oyentes.forEach(f => f(e.code));
+});
+addEventListener('keyup', e => teclas.delete(e.code));
+addEventListener('blur', () => teclas.clear());
+
+// Botones táctiles: hacen lo mismo que pulsar la tecla
+document.querySelectorAll('#tactil button').forEach(b => {
+  const c = b.dataset.tecla;
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (c === 'Escape') oyentes.forEach(f => f(c)); else teclas.add(c);
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => teclas.delete(c));
+});
+
+// Avisa cuando se pulsa una tecla (para Esc). Devuelve una función para dejar de escuchar.
+function alPulsar(f) {
+  oyentes.add(f);
+  return () => oyentes.delete(f);
+}
+
+function leerControles() {
+  const k = (...c) => c.some(x => teclas.has(x));
+  return {
+    up: k('ArrowUp', 'KeyW'),
+    down: k('ArrowDown', 'KeyS'),
+    steer: (k('ArrowRight', 'KeyD') ? 1 : 0) - (k('ArrowLeft', 'KeyA') ? 1 : 0),
+    turbo: k('Space'),
+  };
+}
+
+// ===== js/coche/coche.js =====
+// Física arcade del coche. Es la MISMA para solitario y multijugador.
+// El coche mira hacia -Z cuando yaw = 0.
+
+const AJUSTES = {
+  vMax: 45,      // m/s (~162 km/h)
+  vTurbo: 62,    // m/s con turbo
+  acel: 16,      // aceleración
+  freno: 40,
+  marcha: -10,   // velocidad máx. marcha atrás
+  giro: 1.5,     // rad/s
+};
+
+class Coche {
+  constructor(grip = 8, pers) {
+    this.modelo = crearModeloCoche(pers);
+    this.grip = grip;      // más alto = más agarre (la nieve usará un valor bajo)
+    this.aj = { ...AJUSTES }; // ajustes propios (los circuitos los cambian)
+    this.carretera = null; // si hay carretera con curvas, el coche se dibuja sobre ella
+    this.centrar = false;  // true en autopista: el coche se endereza solo
+    this.energia = 1;      // barra de turbo (0 a 1)
+    this.agotado = false;
+    this.reiniciar(0, 0);
+  }
+
+  reiniciar(x, z, velocidad = 0, yaw = 0) {
+    Object.assign(this, { x, z, yaw, vx: -Math.sin(yaw) * velocidad, vz: -Math.cos(yaw) * velocidad, vf: velocidad, turboActivo: false });
+    this.sincronizar();
+  }
+
+  actualizar(dt, inp) {
+    inp = { steer: 0, ...inp }; // si falta algún mando (por ejemplo {}), cuenta como "sin pulsar"
+    const A = this.aj;
+
+    // Turbo: dura unos 3 s y tarda unos 8 s en recargarse
+    if (this.agotado && this.energia > 0.25) this.agotado = false;
+    this.turboActivo = inp.turbo && !this.agotado && this.energia > 0;
+    this.energia = Math.min(1, Math.max(0, this.energia + (this.turboActivo ? -dt / 3 : dt / 8)));
+    if (this.energia === 0) this.agotado = true;
+
+    // Giro: gira menos a mucha velocidad y no gira si está parado
+    const vf0 = this.vx * -Math.sin(this.yaw) + this.vz * -Math.cos(this.yaw);
+    const factor = Math.max(-1, Math.min(1, vf0 / 12)) * (1 - 0.5 * Math.min(1, Math.abs(vf0) / A.vTurbo));
+    this.yaw -= inp.steer * A.giro * dt * factor;
+    if (this.centrar) {
+      if (inp.steer === 0) this.yaw *= Math.exp(-3 * dt);
+      this.yaw = Math.max(-0.5, Math.min(0.5, this.yaw));
+    }
+
+    // Descomponemos la velocidad en "hacia delante" (vf) y "de lado" (vs)
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    const sx = Math.cos(this.yaw), sz = -Math.sin(this.yaw);
+    let vf = this.vx * fx + this.vz * fz;
+    let vs = this.vx * sx + this.vz * sz;
+
+    const tope = this.turboActivo ? A.vTurbo : A.vMax;
+    if (this.turboActivo) vf += A.acel * 1.8 * dt;
+    else if (inp.up) vf += A.acel * dt;
+    if (inp.down) vf -= (vf > 0 ? A.freno : A.acel * 0.5) * dt;
+    else if (!inp.up && !this.turboActivo) vf -= vf * 0.5 * dt; // rozamiento
+    if (vf > tope) vf = Math.max(tope, vf - 25 * dt);
+    if (vf < A.marcha) vf = A.marcha;
+
+    vs *= Math.exp(-this.grip * dt); // el agarre elimina el deslizamiento lateral
+
+    this.vx = fx * vf + sx * vs;
+    this.vz = fz * vf + sz * vs;
+    this.x += this.vx * dt;
+    this.z += this.vz * dt;
+    this.vf = vf;
+    this.sincronizar();
+  }
+
+  sincronizar() {
+    const r = this.carretera;
+    this.modelo.position.set(this.x + (r ? r.centro(this.z) : 0), 0, this.z);
+    this.modelo.rotation.y = this.yaw + (r ? r.angulo(this.z) : 0);
+    const llama = this.modelo.userData.llama;
+    llama.visible = this.turboActivo;
+    llama.scale.z = 0.8 + Math.random() * 0.5; // parpadeo
+  }
+}
+
+// ===== js/solitario/niveles.js =====
+// Configuración de cada nivel.
+//  grip: agarre (más bajo = más derrape) · curvas: forma de la carretera (null = recta)
+//  tuneles: [[metroInicio, metroFin], ...] · rocasCaidas: cada cuántos segundos cae una roca
+const NIVELES = [
+  {
+    id: 1, nombre: 'Desierto', tema: 'desierto', meta: 3000, grip: 8,
+    cielo: 0x9fd8f0, suelo: 0xe6c27a, asfalto: 0x3a3a3a,
+    curvas: null, tuneles: [], rocasCaidas: null, nieve: false,
+    trafico: { distMin: 60, distMax: 110, pObstaculo: 0.45, pCamion: 0.2 },
+  },
+  {
+    id: 2, nombre: 'Montaña', tema: 'montana', meta: 3000, grip: 7,
+    cielo: 0xa8c8e0, suelo: 0x4f7a3a, asfalto: 0x3a3a3a,
+    curvas: { amp1: 20, lon1: 70, amp2: 6, lon2: 31, fuerza: 0.5 },
+    tuneles: [[700, 900], [1700, 1900], [2400, 2560]],
+    rocasCaidas: { cada: [4, 8] }, nieve: false,
+    trafico: { distMin: 45, distMax: 85, pObstaculo: 0.4, pCamion: 0.3 },
+  },
+  {
+    id: 3, nombre: 'Nieve', tema: 'nieve', meta: 3000, grip: 2.5,
+    cielo: 0xcfd9e6, suelo: 0xf2f6fa, asfalto: 0x555a63,
+    curvas: null, tuneles: [], rocasCaidas: null, nieve: true,
+    trafico: { distMin: 32, distMax: 62, pObstaculo: 0.35, pCamion: 0.3 },
+  },
+  {
+    id: 4, nombre: 'Autopista', tema: 'autopista', meta: 4000, grip: 8,
+    cielo: 0x8fb3d9, suelo: 0x6e7d6a, asfalto: 0x2f3136,
+    curvas: { amp1: 12, lon1: 90, amp2: 0, lon2: 40, fuerza: 0.5 },
+    tuneles: [[600, 620], [1300, 1320], [2000, 2020], [2700, 2720], [3400, 3420]], // pasos elevados
+    rocasCaidas: null, nieve: false,
+    // vCoche / vCamion: velocidad (m/s) del tráfico, más rápido que en los otros niveles
+    trafico: { distMin: 28, distMax: 50, pObstaculo: 0.25, pCamion: 0.35, vCoche: [20, 32], vCamion: [14, 20] },
+  },
+];
+
+// ===== js/solitario/carretera.js =====
+// Forma de la carretera. La física del coche es siempre "recta" (x = posición en la carretera);
+// las curvas se aplican al dibujar y como una fuerza lateral que empuja hacia fuera de la curva.
+function crearCarretera(cfg) {
+  const c = cfg.curvas;
+  const centro = !c ? () => 0 : z => {
+    const rampa = Math.min(1, Math.max(0, -z / 300)); // los primeros 300 m son rectos
+    return rampa * (c.amp1 * Math.sin(z / c.lon1) + c.amp2 * Math.sin(z / c.lon2 + 1.3));
+  };
+  const pendiente = z => (centro(z + 1) - centro(z - 1)) / 2;
+  const curvatura = z => centro(z + 1) - 2 * centro(z) + centro(z - 1);
+  return {
+    centro,                                   // desplazamiento lateral de la carretera en z
+    angulo: z => Math.atan(pendiente(z)),     // hacia dónde apunta la carretera
+    fuerza: (z, vf) => (c ? -curvatura(z) * vf * vf * c.fuerza : 0), // aceleración lateral
+  };
+}
+
+// ===== js/solitario/progreso.js =====
+// Niveles desbloqueados y mejores tiempos (localStorage).
+const CLAVE_PROGRESO = 'speedrush.progreso';
+let memoria = null; // copia en memoria por si el navegador no deja guardar
+
+function cargarProgreso() {
+  if (memoria) return memoria;
+  try {
+    const p = JSON.parse(localStorage.getItem(CLAVE_PROGRESO) || '{}');
+    memoria = { desbloqueado: p.desbloqueado || 1, mejores: p.mejores || {} };
+  } catch (e) { memoria = { desbloqueado: 1, mejores: {} }; }
+  return memoria;
+}
+
+// Se llama al llegar a la meta: desbloquea el siguiente nivel y guarda el récord
+function registrarVictoria(id, tiempo, totalNiveles) {
+  const p = cargarProgreso();
+  const previo = p.mejores[id];
+  const record = previo === undefined || tiempo < previo;
+  if (record) p.mejores[id] = tiempo;
+  p.desbloqueado = Math.max(p.desbloqueado, Math.min(id + 1, totalNiveles));
+  try { localStorage.setItem(CLAVE_PROGRESO, JSON.stringify(p)); } catch (e) { /* sin guardado */ }
+  return { record, mejor: p.mejores[id] };
+}
+
+// ===== js/solitario/escenario.js =====
+// Carretera (en tramos), suelo, decoración por tema, túneles, nieve y arco de meta.
+
+const MEDIA_CALZADA = 8; // la carretera mide 16 m (4 carriles de 4 m)
+const LARGO = 300;              // distancia en la que se reciclan los adornos
+const NSEG = 38;                // tramos de carretera de 10 m
+const mat_e = c => new THREE.MeshLambertMaterial({ color: c });
+const caja_e = (w, h, l, c, y = 0, x = 0) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), mat_e(c));
+  m.position.set(x, y, 0);
+  return m;
+};
+const cono_e = (r, h, y, c) => {
+  const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), mat_e(c));
+  m.position.y = y;
+  return m;
+};
+const aleat_e = (a, b) => a + Math.random() * (b - a);
+
+function cactus() {
+  const g = new THREE.Group();
+  g.add(caja_e(0.8, 3, 0.8, 0x3f8f4a, 1.5), caja_e(0.5, 0.5, 0.5, 0x3f8f4a, 1.8, 0.6), caja_e(0.4, 1.2, 0.4, 0x3f8f4a, 2.3, 0.8));
+  g.userData.ancho = 12;
+  return g;
+}
+function roca_e(color = 0x8a7a6a) {
+  const m = new THREE.Mesh(new THREE.DodecahedronGeometry(aleat_e(1, 3)), mat_e(color));
+  m.scale.y = 0.7;
+  m.userData.ancho = 12;
+  return m;
+}
+function duna(color = 0xd4ad66) { // también hace de colina
+  const m = new THREE.Mesh(new THREE.SphereGeometry(14, 12, 8), mat_e(color));
+  m.scale.y = 0.25;
+  m.userData.ancho = 28;
+  return m;
+}
+function pino(nevado) {
+  const g = new THREE.Group();
+  const alto = nevado ? 0xe3eeee : 0x2d6a3e;
+  g.add(caja_e(0.6, 2, 0.6, 0x6b4423, 1), cono_e(2.2, 3.5, 3.5, 0x2d6a3e), cono_e(1.7, 3, 5.5, alto), cono_e(1.1, 2.5, 7.2, alto));
+  g.userData.ancho = 12;
+  return g;
+}
+function montana() {
+  const m = cono_e(30, 40, 18, 0x7d8590);
+  m.userData.ancho = 90;
+  return m;
+}
+
+function edificio() {
+  const h = aleat_e(15, 45);
+  const colores = [0x8d99a8, 0x6f7d8f, 0xa9b4c0, 0x5d6b7c];
+  const m = caja_e(aleat_e(8, 14), h, aleat_e(8, 14), colores[Math.floor(Math.random() * 4)], h / 2);
+  m.userData.ancho = 20;
+  return m;
+}
+function farola() {
+  const g = new THREE.Group();
+  g.add(caja_e(0.3, 8, 0.3, 0x444444, 4), caja_e(1.4, 0.25, 0.5, 0xfff3b0, 8, 0.6));
+  g.userData.ancho = 10;
+  g.userData.rango = 4; // las farolas van pegadas a la carretera
+  return g;
+}
+
+// Para cada tema: [probabilidad acumulada, fábrica]
+const TEMAS = {
+  desierto: [[0.45, cactus], [0.8, () => roca_e()], [1, () => duna()]],
+  montana: [[0.6, () => pino(false)], [0.85, () => roca_e(0x7d8590)], [1, montana]],
+  nieve: [[0.6, () => pino(true)], [0.8, () => roca_e(0xe8eef2)], [1, () => duna(0xf4f8fb)]],
+  autopista: [[0.5, edificio], [0.85, farola], [1, () => pino(false)]],
+};
+
+class Escenario {
+  constructor(escena, cfg, carretera) {
+    this.carretera = carretera;
+    escena.background = new THREE.Color(cfg.cielo);
+    escena.fog = new THREE.Fog(cfg.cielo, 80, 260); // la niebla oculta cuando aparecen los objetos
+    escena.add(new THREE.HemisphereLight(0xffffff, 0x998866, 1.0));
+    const sol = new THREE.DirectionalLight(0xffffff, 1.4);
+    sol.position.set(30, 60, 20);
+    escena.add(sol);
+
+    this.suelo = caja_e(1500, 0.1, 800, cfg.suelo, -0.1);
+    escena.add(this.suelo);
+
+    // Carretera: tramos de 10 m que se colocan siguiendo la curva
+    this.segs = [];
+    for (let i = 0; i < NSEG; i++) {
+      const g = new THREE.Group();
+      g.add(caja_e(16, 0.1, 10.6, cfg.asfalto, -0.04),
+            caja_e(0.3, 0.02, 10.6, 0xffffff, 0.02, -7.7), caja_e(0.3, 0.02, 10.6, 0xffffff, 0.02, 7.7),
+            caja_e(0.4, 0.9, 10.6, 0xbbbbbb, 0.45, -8.3), caja_e(0.4, 0.9, 10.6, 0xbbbbbb, 0.45, 8.3));
+      for (const x of [-4, 0, 4]) g.add(caja_e(0.25, 0.02, 4, 0xffffff, 0.02, x));
+      escena.add(g);
+      this.segs.push(g);
+    }
+
+    // Decoración a los lados
+    this.fabricas = TEMAS[cfg.tema];
+    this.deco = [];
+    for (let i = 0; i < 70; i++) {
+      const r = Math.random();
+      const m = this.fabricas.find(f => r < f[0])[1]();
+      this.recolocar(m, aleat_e(30 - LARGO, 30));
+      escena.add(m);
+      this.deco.push(m);
+    }
+
+    this.colocar(this.crearMeta(), -cfg.meta, escena);
+    for (const [d0, d1] of cfg.tuneles) {
+      for (let d = d0; d < d1; d += 10) this.colocar(this.crearTunel(), -d, escena);
+    }
+
+    if (cfg.nieve) this.crearNieve(escena);
+  }
+
+  colocar(obj, z, escena) { // coloca algo fijo sobre la carretera
+    obj.position.set(this.carretera.centro(z), 0, z);
+    obj.rotation.y = this.carretera.angulo(z);
+    escena.add(obj);
+  }
+
+  crearMeta() {
+    const g = new THREE.Group();
+    g.add(caja_e(0.6, 7, 0.6, 0xffffff, 3.5, -8.5), caja_e(0.6, 7, 0.6, 0xffffff, 3.5, 8.5),
+          caja_e(17.6, 1.2, 0.6, 0xd62828, 7), caja_e(16, 0.02, 1.5, 0xffffff, 0.03));
+    return g;
+  }
+
+  crearTunel() { // un trozo de túnel de 10 m
+    const g = new THREE.Group();
+    g.add(caja_e(19, 1, 10.6, 0x555b66, 7), caja_e(1, 7, 10.6, 0x555b66, 3.5, -9.5), caja_e(1, 7, 10.6, 0x555b66, 3.5, 9.5));
+    return g;
+  }
+
+  crearNieve(escena) {
+    const N = 500;
+    this.posNieve = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      this.posNieve.set([aleat_e(-30, 30), aleat_e(0, 30), aleat_e(-80, 20)], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.posNieve, 3));
+    this.copos = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.4 }));
+    this.copos.frustumCulled = false;
+    escena.add(this.copos);
+  }
+
+  recolocar(m, z) {
+    const lado = Math.random() < 0.5 ? -1 : 1;
+    m.position.set(lado * (m.userData.ancho + aleat_e(0, m.userData.rango === undefined ? 40 : m.userData.rango)) + this.carretera.centro(z), 0, z);
+  }
+
+  actualizar(cocheZ, dt, cocheX) {
+    this.suelo.position.z = cocheZ;
+    const base = Math.floor(cocheZ / 10) * 10 + 40;
+    this.segs.forEach((g, i) => {
+      const z = base - i * 10;
+      g.position.set(this.carretera.centro(z), 0, z);
+      g.rotation.y = this.carretera.angulo(z);
+    });
+    for (const m of this.deco) {
+      if (m.position.z > cocheZ + 30) this.recolocar(m, m.position.z - LARGO); // pasa de detrás a delante
+    }
+    if (this.copos) { // la nieve cae alrededor del coche
+      const p = this.posNieve;
+      for (let i = 0; i < p.length; i += 3) {
+        p[i + 1] -= 6 * dt;
+        p[i] += Math.sin(p[i + 1] + i) * dt;
+        if (p[i + 1] < 0) p[i + 1] = 30;
+      }
+      this.copos.geometry.attributes.position.needsUpdate = true;
+      this.copos.position.set(cocheX, 0, cocheZ);
+    }
+  }
+}
+
+// ===== js/solitario/trafico.js =====
+// Coches, camiones, obstáculos y rocas que caen: se crean por delante y se borran por detrás.
+
+const CARRILES = [-6, -2, 2, 6]; // centro de cada carril
+const COLORES = [0x2a6fdb, 0xf2c230, 0x3aa655, 0xeeeeee, 0x8e44ad];
+const mat = c => new THREE.MeshLambertMaterial({ color: c });
+const caja = (w, h, l, c, y, z = 0) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), mat(c));
+  m.position.set(0, y, z);
+  return m;
+};
+const aleat = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const grupo = (...hijos) => { const g = new THREE.Group(); g.add(...hijos); return g; };
+
+// Cada fábrica devuelve: mesh, medio ancho (hw), medio largo (hl) y velocidad (v, 0 = quieto)
+const coche = (t = {}) => ({ mesh: grupo(caja(2, 0.8, 4, pick(COLORES), 0.7), caja(1.7, 0.6, 2, 0x333a44, 1.35)), hw: 1, hl: 2, v: aleat(...(t.vCoche || [14, 24])) });
+const camion = (t = {}) => ({ mesh: grupo(caja(2.4, 1.8, 1.8, pick(COLORES), 1.0, -3.1), caja(2.4, 2.6, 6.2, 0xcccccc, 1.5, 0.9)), hw: 1.2, hl: 4, v: aleat(...(t.vCamion || [10, 15])) });
+const cono = () => {
+  const m = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1, 8), mat(0xff7a00));
+  m.position.y = 0.5;
+  return { mesh: m, hw: 0.4, hl: 0.4, v: 0 };
+};
+const barrera = () => ({ mesh: grupo(caja(3.4, 1, 0.5, 0xeeeeee, 0.8), caja(3.4, 0.3, 0.52, 0xd62828, 0.9)), hw: 1.7, hl: 0.3, v: 0 });
+const roca = () => {
+  const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1), mat(0x8a7a6a));
+  m.position.y = 0.8;
+  m.scale.y = 0.8;
+  return { mesh: m, hw: 1, hl: 1, v: 0 };
+};
+const barril = () => {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.1, 12), mat(0xc0392b));
+  m.position.y = 0.55;
+  return { mesh: m, hw: 0.5, hl: 0.5, v: 0 };
+};
+const OBSTACULOS = [cono, barrera, roca, barril];
+
+// Roca que cae del cielo: una sombra en el suelo avisa de dónde aterriza
+const rocaCaida = () => {
+  const sombra = new THREE.Mesh(new THREE.CircleGeometry(1.4, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }));
+  sombra.rotation.x = -Math.PI / 2;
+  sombra.position.y = 0.03;
+  const piedra = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1), mat(0x7a6e62));
+  piedra.position.y = 30;
+  return { mesh: grupo(sombra, piedra), cuerpo: piedra, cae: true, vy: 0, hw: 1.1, hl: 1.1, v: 0 };
+};
+
+class Trafico {
+  constructor(escena, cfg, carretera) {
+    this.escena = escena;
+    this.cfg = cfg.trafico;
+    this.rocas = cfg.rocasCaidas;
+    this.carretera = carretera;
+    this.lista = [];
+    this.proxZ = -120;  // donde aparece el siguiente elemento (los primeros 120 m están vacíos)
+    this.ultimo = -1;   // último carril usado, para no tapar la carretera
+    this.tRoca = this.rocas ? aleat(...this.rocas.cada) : 0;
+  }
+
+  actualizar(dt, cocheZ, cocheU) {
+    while (this.proxZ > cocheZ - 250) {
+      this.crear(this.proxZ);
+      this.proxZ -= aleat(this.cfg.distMin, this.cfg.distMax);
+    }
+    if (this.rocas && (this.tRoca -= dt) <= 0) {
+      this.tRoca = aleat(...this.rocas.cada);
+      this.soltarRoca(cocheZ, cocheU);
+    }
+    for (let i = this.lista.length - 1; i >= 0; i--) {
+      const e = this.lista[i], m = e.mesh;
+      m.position.z -= e.v * dt; // el tráfico va en tu mismo sentido, más lento que tú
+      if (e.cae) {
+        e.vy -= 30 * dt;
+        e.cuerpo.position.y += e.vy * dt;
+        if (e.cuerpo.position.y <= 0.8) { e.cuerpo.position.y = 0.8; e.cae = false; }
+      }
+      m.position.x = e.u + this.carretera.centro(m.position.z); // seguir la curva
+      m.rotation.y = this.carretera.angulo(m.position.z);
+      if (m.position.z > cocheZ + 30) this.quitar(i);
+    }
+  }
+
+  anadir(e, carril, z) {
+    e.u = CARRILES[carril];
+    e.mesh.position.z = z;
+    e.mesh.position.x = e.u + this.carretera.centro(z);
+    this.escena.add(e.mesh);
+    this.lista.push(e);
+  }
+
+  crear(z) {
+    let carril;
+    do { carril = Math.floor(Math.random() * 4); } while (carril === this.ultimo);
+    this.ultimo = carril;
+    const fabrica = Math.random() < this.cfg.pObstaculo ? pick(OBSTACULOS)
+      : Math.random() < this.cfg.pCamion ? camion : coche;
+    this.anadir(fabrica(this.cfg), carril, z);
+  }
+
+  soltarRoca(cocheZ, cocheU) { // la mitad de las veces cae en tu carril
+    const suyo = Math.max(0, Math.min(3, Math.round((cocheU + 6) / 4)));
+    this.anadir(rocaCaida(), Math.random() < 0.5 ? suyo : Math.floor(Math.random() * 4), cocheZ - 90 - Math.random() * 50);
+  }
+
+  quitar(i) {
+    this.escena.remove(this.lista[i].mesh);
+    this.lista.splice(i, 1);
+  }
+
+  // Borra lo que hay cerca de un punto (al reaparecer, para no chocar al instante)
+  limpiarZona(z, delante = 60, detras = 20) {
+    for (let i = this.lista.length - 1; i >= 0; i--) {
+      const ez = this.lista[i].mesh.position.z;
+      if (ez > z - delante && ez < z + detras) this.quitar(i);
+    }
+  }
+
+  // Colisión por cajas, en coordenadas de la carretera (u = posición lateral)
+  chocaCon(c) {
+    return this.lista.some(e =>
+      !(e.cae && e.cuerpo.position.y > 2.5) && // una roca todavía en el aire no golpea
+      Math.abs(e.u - c.x) < e.hw + 0.9 &&
+      Math.abs(e.mesh.position.z - c.z) < e.hl + 1.9);
+  }
+}
+
+// ===== js/ui/efectos.js =====
+// Efectos visuales sueltos: piezas que saltan al explotar el coche y nieve cayendo.
+
+class Piezas {
+  constructor(escena) { this.escena = escena; this.lista = []; }
+
+  explotar(x, z, vx, vz) {
+    const colores = [0xd62828, 0x222222, 0xffb703, 0x9ad7ff];
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshLambertMaterial({ color: colores[i % 4] }));
+      m.position.set(x, 1, z);
+      this.escena.add(m);
+      this.lista.push({ m, vida: 2, v: new THREE.Vector3(vx + (Math.random() - 0.5) * 14, 6 + Math.random() * 10, vz + (Math.random() - 0.5) * 14) });
+    }
+  }
+
+  actualizar(dt) {
+    for (let i = this.lista.length - 1; i >= 0; i--) {
+      const p = this.lista[i];
+      p.v.y -= 25 * dt;
+      p.m.position.addScaledVector(p.v, dt);
+      if (p.m.position.y < 0.2) { p.m.position.y = 0.2; p.v.set(p.v.x * 0.5, 0, p.v.z * 0.5); }
+      p.m.rotation.x += dt * 5;
+      if ((p.vida -= dt) <= 0) { this.escena.remove(p.m); this.lista.splice(i, 1); }
+    }
+  }
+}
+
+class Nieve {
+  constructor(escena) {
+    const n = 500;
+    this.pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) this.pos.set([(Math.random() - 0.5) * 60, Math.random() * 30, Math.random() * 100 - 80], i * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.puntos = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.4 }));
+    this.puntos.frustumCulled = false;
+    escena.add(this.puntos);
+  }
+
+  actualizar(dt, x, z) { // la nieve cae alrededor del coche
+    const p = this.pos;
+    for (let i = 0; i < p.length; i += 3) {
+      p[i + 1] -= 6 * dt;
+      p[i] += Math.sin(p[i + 1] + i) * dt;
+      if (p[i + 1] < 0) p[i + 1] = 30;
+    }
+    this.puntos.geometry.attributes.position.needsUpdate = true;
+    this.puntos.position.set(x, 0, z);
+  }
+}
+
+// ===== js/circuitos/pista.js =====
+// Geometría de un circuito cerrado: puntos a lo largo de la pista, mallas 3D y consultas
+// ("¿dónde estoy respecto a la pista?"). El resto del juego solo usa estos métodos.
+
+const NPUNTOS = 400; // puntos que describen el circuito
+
+// Aleatorio con semilla: así todos los jugadores verán los mismos obstáculos (fase 5)
+function generador(semilla) {
+  return () => {
+    semilla = (semilla + 0x6D2B79F5) | 0;
+    let t = Math.imul(semilla ^ (semilla >>> 15), 1 | semilla);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+class Pista {
+  constructor(cfg) {
+    this.cerrado = !cfg.abierto; // true = circuito con vueltas; false = de la salida a la meta
+    const n = (this.n = this.cerrado ? NPUNTOS : NPUNTOS + 200);
+    this.fin = this.cerrado ? n : n - 1; // tramos que hay que dibujar
+    this.cfg = cfg;
+    this.half = cfg.ancho / 2;
+    const curva = new THREE.CatmullRomCurve3(cfg.puntos.map(([x, z]) => new THREE.Vector3(x, 0, z)), this.cerrado, 'centripetal');
+    this.largo = curva.getLength();
+    const pts = curva.getSpacedPoints(this.cerrado ? n : n - 1);
+    this.px = new Float32Array(n); this.pz = new Float32Array(n);
+    this.tx = new Float32Array(n); this.tz = new Float32Array(n); // tangente (hacia dónde va la pista)
+    for (let i = 0; i < n; i++) { this.px[i] = pts[i].x; this.pz[i] = pts[i].z; }
+    for (let i = 0; i < n; i++) {
+      const a = this.cerrado ? (i + n - 1) % n : Math.max(0, i - 1), b = this.cerrado ? (i + 1) % n : Math.min(n - 1, i + 1);
+      const dx = this.px[b] - this.px[a], dz = this.pz[b] - this.pz[a], l = Math.hypot(dx, dz);
+      this.tx[i] = dx / l; this.tz[i] = dz / l;
+    }
+    this.barr = new Int8Array(n); // 0 = sin barranco, 1 / -1 = barranco a ese lado
+    for (const r of cfg.barrancos) for (let i = Math.floor(r.desde * n); i < Math.floor(r.hasta * n); i++) this.barr[i] = r.lado;
+    this.cps = [0, 1, 2, 3, 4, 5].map(k => Math.floor(k * (this.cerrado ? n / 6 : (n - 1) / 5))); // puntos de control (el 0 es la meta)
+    this.obstaculos = [];
+    if (!this.cerrado) this.cps[0] = 12; // en punto a punto la salida está unos metros dentro de la pista
+  }
+
+  // Punto de la pista más cercano. Con "desde" solo mira los vecinos (más rápido).
+  cercano(x, z, desde = -1) {
+    const n = this.n;
+    let mejor = 0, md = Infinity;
+    const ini = desde < 0 ? 0 : -12, fin = desde < 0 ? n - 1 : 12;
+    for (let k = ini; k <= fin; k++) {
+      const i = desde < 0 ? k : this.cerrado ? (desde + k + n) % n : desde + k;
+      if (i < 0 || i >= n) continue;
+      const dx = x - this.px[i], dz = z - this.pz[i], d = dx * dx + dz * dz;
+      if (d < md) { md = d; mejor = i; }
+    }
+    return mejor;
+  }
+
+  // Distancia al centro de la pista (+ derecha, - izquierda)
+  lateral(i, x, z) { return (x - this.px[i]) * -this.tz[i] + (z - this.pz[i]) * this.tx[i]; }
+
+  yaw(i) { return Math.atan2(-this.tx[i], -this.tz[i]); } // giro que mira hacia delante
+
+  // Casilla de la parrilla de salida (detrás de la meta): hasta 4 coches, dos por fila
+  salida(slot) {
+    const i = this.cps[0], [lat, atras] = [[-4, 0], [4, 6], [-4, 12], [4, 18]][slot];
+    return { lat, yaw: this.yaw(i), x: this.px[i] - this.tz[i] * lat - this.tx[i] * atras, z: this.pz[i] + this.tx[i] * lat - this.tz[i] * atras };
+  }
+
+  // Avance con el que empieza un coche: en un circuito, detrás de la meta cuenta como negativo
+  acumInicial(idx) { return this.cerrado && idx > this.n / 2 ? idx - this.n : idx; }
+
+  distMin(x, z) {
+    let md = Infinity;
+    for (let i = 0; i < this.n; i++) md = Math.min(md, Math.hypot(x - this.px[i], z - this.pz[i]));
+    return md;
+  }
+
+  // Cinta de suelo entre dos distancias laterales a lo largo de toda la pista
+  cinta(a, b, y, colorDe, capa) {
+    const pos = [], col = [], nor = [], idx = [];
+    for (let i = 0; i < this.fin; i++) {
+      const c = colorDe(i);
+      if (!c) continue;
+      const j = (i + 1) % this.n, base = pos.length / 3;
+      for (const [k, o] of [[i, a], [i, b], [j, a], [j, b]]) {
+        pos.push(this.px[k] - this.tz[k] * o, y, this.pz[k] + this.tx[k] * o);
+        col.push(c.r, c.g, c.b);
+        nor.push(0, 1, 0);
+      }
+      idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setIndex(idx);
+    return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
+      vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -capa, polygonOffsetUnits: -capa,
+    }));
+  }
+
+  arco(i, colorViga) {
+    const g = new THREE.Group(), h = this.half + 0.8;
+    const m = c => new THREE.MeshLambertMaterial({ color: c });
+    const poste = x => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7, 0.6), m(0xffffff)); p.position.set(x, 3.5, 0); return p; };
+    const viga = new THREE.Mesh(new THREE.BoxGeometry(h * 2, 1.2, 0.6), m(colorViga));
+    viga.position.y = 7;
+    g.add(poste(-h), poste(h), viga);
+    if (i === this.cps[0] || (!this.cerrado && i === this.n - 1)) { // franja blanca de la línea de meta
+      const f = new THREE.Mesh(new THREE.BoxGeometry(this.half * 2, 0.06, 1.5), m(0xffffff));
+      f.position.y = 0.03;
+      g.add(f);
+    }
+    g.position.set(this.px[i], 0, this.pz[i]);
+    g.rotation.y = this.yaw(i);
+    return g;
+  }
+
+  // Valla vertical a un lado de la pista (no hay donde cae un barranco)
+  valla(lado, color) {
+    const pos = [], nor = [], idx = [], o = lado * (this.half + 0.2);
+    for (let i = 0; i < this.fin; i++) {
+      if (this.barr[i] === lado) continue;
+      const j = (i + 1) % this.n, base = pos.length / 3;
+      for (const [k, y] of [[i, 0], [i, 0.9], [j, 0], [j, 0.9]]) {
+        pos.push(this.px[k] - this.tz[k] * o, y, this.pz[k] + this.tx[k] * o);
+        nor.push(-this.tz[k] * lado, 0, this.tx[k] * lado);
+      }
+      idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setIndex(idx);
+    return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+  }
+
+  construir(escena) {
+    const cfg = this.cfg, h = this.half, C = c => new THREE.Color(c);
+    const suelo = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({ color: cfg.suelo }));
+    suelo.rotation.x = -Math.PI / 2;
+    suelo.position.y = -0.05;
+    escena.add(suelo);
+
+    const asfalto = C(cfg.asfalto), blanco = C(0xffffff), rojo = C(0xd62828), oscuro = C(0x1a1410);
+    escena.add(this.cinta(-h, h, 0, () => asfalto, 1));
+    escena.add(this.cinta(-0.15, 0.15, 0, i => (Math.floor(i / 3) % 2 === 0 ? blanco : null), 3)); // línea central
+    for (const lado of [-1, 1]) {
+      // bordillo rojo y blanco (no hay donde cae un barranco) y el precipicio oscuro
+      escena.add(this.cinta(lado > 0 ? h : -h - 0.9, lado > 0 ? h + 0.9 : -h, 0,
+        i => (this.barr[i] === lado ? null : Math.floor(i / 4) % 2 ? rojo : blanco), 3));
+      escena.add(this.cinta(lado > 0 ? h : -h - 30, lado > 0 ? h + 30 : -h, 0, i => (this.barr[i] === lado ? oscuro : null), 2));
+    }
+    for (const lado of [-1, 1]) escena.add(this.valla(lado, 0xb8bcc4));
+    this.cps.forEach((i, k) => escena.add(this.arco(i, k === 0 || (!this.cerrado && k === 5) ? 0xd62828 : 0x2fb8e8)));
+
+    // Obstáculos (con semilla). Las colisiones usan círculos: x, z y radio r
+    const R = generador(cfg.semilla);
+    for (let k = 0; k < cfg.obstaculos; k++) {
+      let i;
+      do { i = 20 + Math.floor(R() * (this.n - 40)); } while (this.cps.some(c => Math.abs(i - c) < 8));
+      const lat = (R() * 2 - 1) * (h - 3);
+      const e = OBSTACULOS[Math.floor(R() * OBSTACULOS.length)]();
+      const x = this.px[i] - this.tz[i] * lat, z = this.pz[i] + this.tx[i] * lat;
+      e.mesh.position.x = x;
+      e.mesh.position.z = z;
+      e.mesh.rotation.y = R() * 6.28;
+      escena.add(e.mesh);
+      this.obstaculos.push({ x, z, i, lat, r: Math.max(e.hw, e.hl) * 0.85 });
+    }
+
+    // Decoración alrededor, lejos de la pista
+    const fabricas = TEMAS[cfg.tema];
+    for (let k = 0; k < 130; k++) {
+      const r = Math.random();
+      const m = fabricas.find(f => r < f[0])[1]();
+      const i = Math.floor(Math.random() * this.n);
+      const off = (Math.random() < 0.5 ? -1 : 1) * (m.userData.ancho + Math.random() * 30);
+      const x = this.px[i] - this.tz[i] * off, z = this.pz[i] + this.tx[i] * off;
+      if (this.distMin(x, z) < m.userData.ancho - 2) continue;
+      m.position.set(x, 0, z);
+      escena.add(m);
+    }
+  }
+}
+
+// ===== js/circuitos/circuitos.js =====
+// Los 3 circuitos. "puntos" son las curvas de control (x, z en metros) y la pista pasa suave por ellos.
+// barrancos: tramos (0 a 1 = vuelta completa) con precipicio a un lado (lado: 1 derecha, -1 izquierda).
+const CIRCUITOS = [
+  {
+    id: 1, nombre: 'Dunas', tema: 'desierto', vueltas: 3, ancho: 16, grip: 8,
+    cielo: 0x9fd8f0, suelo: 0xe6c27a, asfalto: 0x3a3a3a, nieve: false, semilla: 11, obstaculos: 14, barrancos: [],
+    puntos: [[0, -250], [180, -230], [290, -110], [290, 60], [180, 170], [40, 150], [-60, 230], [-210, 200], [-290, 60], [-250, -120], [-130, -230]],
+  },
+  {
+    id: 2, nombre: 'Sierra', tema: 'montana', vueltas: 3, ancho: 16, grip: 7,
+    cielo: 0xa8c8e0, suelo: 0x4f7a3a, asfalto: 0x3a3a3a, nieve: false, semilla: 22, obstaculos: 16,
+    barrancos: [{ desde: 0.10, hasta: 0.22, lado: 1 }, { desde: 0.45, hasta: 0.58, lado: -1 }, { desde: 0.78, hasta: 0.90, lado: 1 }],
+    puntos: [[0, -260], [150, -250], [250, -170], [230, -60], [100, 0], [220, 90], [250, 200], [130, 260], [-20, 200], [-120, 260], [-260, 200], [-300, 60], [-200, -30], [-290, -130], [-180, -230]],
+  },
+  {
+    id: 3, nombre: 'Lago helado', tema: 'nieve', vueltas: 3, ancho: 16, grip: 3,
+    cielo: 0xcfd9e6, suelo: 0xf2f6fa, asfalto: 0x555a63, nieve: true, semilla: 33, obstaculos: 16, barrancos: [],
+    puntos: [[0, -240], [170, -240], [290, -150], [300, 0], [220, 120], [260, 230], [100, 280], [-60, 230], [-100, 100], [-240, 60], [-300, -70], [-220, -190]],
+  },
+
+  // ----- Punto a punto: de la salida a la meta en una sola pasada -----
+  {
+    id: 4, nombre: 'Ruta del desierto', tema: 'desierto', abierto: true, vueltas: 1, ancho: 16, grip: 8,
+    cielo: 0x9fd8f0, suelo: 0xe6c27a, asfalto: 0x3a3a3a, nieve: false, semilla: 44, obstaculos: 22, barrancos: [],
+    puntos: [[0, 0], [0, -200], [80, -400], [220, -560], [260, -780], [150, -960], [0, -1100], [-140, -1280], [-160, -1500], [-60, -1700], [80, -1850], [110, -2050], [40, -2250]],
+  },
+  {
+    id: 5, nombre: 'Paso de montaña', tema: 'montana', abierto: true, vueltas: 1, ancho: 16, grip: 7,
+    cielo: 0xa8c8e0, suelo: 0x4f7a3a, asfalto: 0x3a3a3a, nieve: false, semilla: 55, obstaculos: 24,
+    barrancos: [{ desde: 0.12, hasta: 0.25, lado: 1 }, { desde: 0.40, hasta: 0.55, lado: -1 }, { desde: 0.70, hasta: 0.85, lado: 1 }],
+    puntos: [[0, 0], [0, -180], [120, -320], [260, -380], [360, -500], [300, -650], [140, -720], [20, -840], [40, -1000], [200, -1100], [330, -1230], [300, -1400], [150, -1500], [0, -1620], [-120, -1780], [-100, -1960], [40, -2080]],
+  },
+  {
+    id: 6, nombre: 'Ruta nevada', tema: 'nieve', abierto: true, vueltas: 1, ancho: 16, grip: 3,
+    cielo: 0xcfd9e6, suelo: 0xf2f6fa, asfalto: 0x555a63, nieve: true, semilla: 66, obstaculos: 24, barrancos: [],
+    puntos: [[0, 0], [0, -220], [-120, -420], [-130, -640], [0, -820], [150, -980], [170, -1200], [60, -1400], [-100, -1560], [-120, -1780], [0, -1960], [130, -2100]],
+  },
+];
+
+// ===== js/ui/minimapa.js =====
+// Minimapa: dibuja la forma del circuito y un punto por jugador (el tuyo, más grande).
+class Minimapa {
+  constructor(canvas, pista) {
+    this.ctx = canvas.getContext('2d');
+    this.w = canvas.width;
+    this.h = canvas.height;
+    this.pista = pista;
+    const xs = Array.from(pista.px), zs = Array.from(pista.pz);
+    this.minX = Math.min(...xs);
+    this.minZ = Math.min(...zs);
+    const ancho = Math.max(...xs) - this.minX, alto = Math.max(...zs) - this.minZ;
+    this.esc = (this.w - 24) / Math.max(ancho, alto);
+    this.ox = 12 + (this.w - 24 - ancho * this.esc) / 2; // centrado
+    this.oy = 12 + (this.h - 24 - alto * this.esc) / 2;
+  }
+
+  px(x) { return this.ox + (x - this.minX) * this.esc; }
+  pz(z) { return this.oy + (z - this.minZ) * this.esc; }
+
+  // jugadores: [{ x, z, color, propio }]
+  dibujar(jugadores) {
+    const c = this.ctx, p = this.pista;
+    c.clearRect(0, 0, this.w, this.h);
+    c.beginPath();
+    for (let i = 0; i < p.n; i += 4) c[i ? 'lineTo' : 'moveTo'](this.px(p.px[i]), this.pz(p.pz[i]));
+    if (p.cerrado) c.closePath();
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 4;
+    c.stroke();
+    c.fillStyle = '#d62828'; // meta
+    c.fillRect(this.px(p.px[p.cps[0]]) - 3, this.pz(p.pz[p.cps[0]]) - 3, 6, 6);
+    if (!p.cerrado) c.fillRect(this.px(p.px[p.n - 1]) - 3, this.pz(p.pz[p.n - 1]) - 3, 6, 6); // meta
+    for (const j of [...jugadores].sort((a, b) => a.propio - b.propio)) { // el tuyo se dibuja encima
+      c.beginPath();
+      c.arc(this.px(j.x), this.pz(j.z), j.propio ? 6 : 4, 0, Math.PI * 2);
+      c.fillStyle = j.color;
+      c.fill();
+      c.strokeStyle = '#000';
+      c.lineWidth = 1.5;
+      c.stroke();
+    }
+  }
+}
+
+// ===== js/ui/hud.js =====
+// Interfaz: marcador y mensajes centrales (cuenta atrás, pausa, game over...).
+const $ = id => document.getElementById(id);
+
+// Para meter textos (nombres de jugadores) dentro de HTML sin que se interpreten como código
+const escapar = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function formatoTiempo(s, decimales = 1) {
+  const min = String(Math.floor(s / 60)).padStart(2, '0');
+  return min + ':' + (s % 60).toFixed(decimales).padStart(decimales + 3, '0');
+}
+
+function actualizarHud(d) {
+  $('tiempo').textContent = formatoTiempo(d.tiempo);
+  $('vidas').textContent = '♥'.repeat(d.vidas) + '♡'.repeat(d.vidasMax - d.vidas);
+  $('vel').textContent = Math.round(d.kmh) + ' km/h';
+  $('turbo-barra').style.width = d.turbo * 100 + '%';
+  $('coche-ico').style.left = (d.dist / d.meta) * 100 + '%';
+  $('faltan').textContent = 'Faltan ' + Math.max(0, Math.round(d.meta - d.dist)) + ' m';
+}
+
+// botones: [{ texto, alClick, desactivado }]. Los desactivados dicen "Próximamente".
+function mostrarMensaje(html, botones = []) {
+  const el = $('mensaje');
+  el.innerHTML = html;
+  for (const b of botones) {
+    const btn = document.createElement('button');
+    if (b.desactivado) { btn.disabled = true; btn.textContent = b.texto + ' (' + (b.etiqueta || 'Próximamente') + ')'; }
+    else { btn.textContent = b.texto; btn.onclick = b.alClick; }
+    el.appendChild(btn);
+  }
+  el.style.display = 'flex';
+  document.body.classList.add('mensaje'); // mientras hay un mensaje, los botones táctiles se esconden
+}
+
+function ocultarMensaje() {
+  $('mensaje').style.display = 'none';
+  document.body.classList.remove('mensaje');
+}
+
+// Marcador de las carreras en circuito
+function actualizarHudCarrera(d) {
+  $('tiempo').textContent = formatoTiempo(d.tiempo);
+  $('carrera').textContent = d.texto || ('Vuelta ' + d.vuelta + '/' + d.vueltas + ' · ' + d.pos + 'º/' + d.total);
+  $('vel').textContent = Math.round(d.kmh) + ' km/h';
+  $('turbo-barra').style.width = d.turbo * 100 + '%';
+}
+
+// ===== js/solitario/partida.js =====
+// Una partida del modo solitario: estados, vidas, choques, meta y cámara.
+// Estados: cuenta -> jugando <-> muerto -> fin   (y pausa en cualquier momento)
+
+const VIDAS = 3, T_RESPAWN = 2.2, T_INVULN = 3;
+
+class Partida {
+  constructor(cfg, camara, reiniciar, salir, pers, siguiente) {
+    this.cfg = cfg;
+    this.camara = camara;
+    this.reiniciar = reiniciar;
+    this.salir = salir;
+    this.siguiente = siguiente;
+    this.escena = new THREE.Scene();
+    this.carretera = crearCarretera(cfg);
+    this.escenario = new Escenario(this.escena, cfg, this.carretera);
+    this.trafico = new Trafico(this.escena, cfg, this.carretera);
+
+    this.coche = new Coche(cfg.grip, pers);
+    this.coche.centrar = true;
+    this.coche.carretera = this.carretera;
+    this.coche.reiniciar(2, 0);
+    this.escena.add(this.coche.modelo);
+
+    this.vidas = VIDAS;
+    this.tiempo = 0;
+    this.estado = 'cuenta';
+    this.cuenta = 3;
+    this.ultimoNum = null;
+    this.invuln = 0;
+    this.tYa = 0;
+    this.piezas = [];
+    this.camara.position.set(2, 4.5, 9);
+    this.camara.fov = 62;
+
+    this.quitarOyente = alPulsar(c => this.alTecla(c));
+    ocultarMensaje();
+  }
+
+  destruir() { this.quitarOyente(); }
+
+  // ---------- Bucle ----------
+  actualizar(dt) {
+    if (this.estado === 'pausa') return;
+    if (this.estado === 'cuenta') this.contar(dt);
+    else if (this.estado === 'jugando') this.jugar(dt);
+    else if (this.estado === 'muerto') this.esperarRespawn(dt);
+    else if (this.estado === 'fin') this.coche.actualizar(dt, {});
+
+    this.trafico.actualizar(dt, this.coche.z, this.coche.x);
+    this.escenario.actualizar(this.coche.z, dt, this.coche.modelo.position.x);
+    this.actualizarPiezas(dt);
+    this.moverCamara(dt);
+    actualizarHud({
+      tiempo: this.tiempo, vidas: this.vidas, vidasMax: VIDAS,
+      kmh: Math.abs(this.coche.vf) * 3.6, turbo: this.coche.energia,
+      dist: Math.min(-this.coche.z, this.cfg.meta), meta: this.cfg.meta,
+    });
+  }
+
+  contar(dt) {
+    this.cuenta -= dt;
+    if (this.cuenta <= 0) {
+      this.estado = 'jugando';
+      this.tYa = 0.7;
+      mostrarMensaje('<h1>¡YA!</h1>');
+      return;
+    }
+    const n = Math.ceil(this.cuenta);
+    if (n !== this.ultimoNum) { this.ultimoNum = n; mostrarMensaje(`<h1>${n}</h1>`); }
+  }
+
+  jugar(dt) {
+    const c = this.coche;
+    if (this.tYa > 0 && (this.tYa -= dt) <= 0) ocultarMensaje();
+    c.vx += this.carretera.fuerza(c.z, c.vf) * dt; // las curvas empujan hacia fuera
+    c.actualizar(dt, leerControles());
+    this.tiempo += dt;
+
+    // Guardarraíles: empujan pero no destruyen
+    const lim = MEDIA_CALZADA - 1;
+    if (Math.abs(c.x) > lim) { c.x = Math.sign(c.x) * lim; c.vx *= -0.2; c.vz *= 0.97; }
+
+    if (this.invuln > 0) {
+      this.invuln -= dt;
+      c.modelo.visible = this.invuln <= 0 || Math.floor(this.invuln * 8) % 2 === 0; // parpadeo
+    } else if (this.trafico.chocaCon(c)) {
+      this.destruirCoche();
+      return;
+    }
+    if (-c.z >= this.cfg.meta) this.ganar();
+  }
+
+  // ---------- Morir y reaparecer ----------
+  destruirCoche() {
+    const c = this.coche;
+    this.vidas--;
+    this.estado = 'muerto';
+    this.espera = T_RESPAWN;
+    this.carrilMuerte = Math.max(-2, Math.min(1, Math.round((c.x - 2) / 4))) * 4 + 2; // carril más cercano
+    this.explosion(c.modelo.position.x, c.z, c.vx * 0.4, c.vz * 0.4);
+    c.vx = c.vz = 0; c.vf = 0; c.turboActivo = false;
+    c.modelo.visible = false;
+  }
+
+  esperarRespawn(dt) {
+    this.espera -= dt;
+    if (this.espera > 0) return;
+    if (this.vidas <= 0) return this.gameOver();
+    const c = this.coche;
+    this.trafico.limpiarZona(c.z); // quita lo que hay cerca para no chocar al instante
+    c.reiniciar(this.carrilMuerte, c.z, 15);
+    c.modelo.visible = true;
+    this.invuln = T_INVULN;
+    this.estado = 'jugando';
+  }
+
+  explosion(x, z, vx, vz) {
+    const colores = [0xd62828, 0x222222, 0xffb703, 0x9ad7ff];
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4),
+        new THREE.MeshLambertMaterial({ color: colores[i % 4] }));
+      m.position.set(x, 1, z);
+      this.escena.add(m);
+      this.piezas.push({ m, v: new THREE.Vector3(vx + (Math.random() - 0.5) * 14, 6 + Math.random() * 10, vz + (Math.random() - 0.5) * 14), vida: 2 });
+    }
+  }
+
+  actualizarPiezas(dt) {
+    for (let i = this.piezas.length - 1; i >= 0; i--) {
+      const p = this.piezas[i];
+      p.v.y -= 25 * dt;
+      p.m.position.addScaledVector(p.v, dt);
+      if (p.m.position.y < 0.2) { p.m.position.y = 0.2; p.v.set(p.v.x * 0.5, 0, p.v.z * 0.5); }
+      p.m.rotation.x += dt * 5;
+      if ((p.vida -= dt) <= 0) { this.escena.remove(p.m); this.piezas.splice(i, 1); }
+    }
+  }
+
+  // ---------- Final de partida ----------
+  gameOver() {
+    this.estado = 'fin';
+    mostrarMensaje(`<h1>GAME OVER</h1><p>Distancia: ${Math.round(-this.coche.z)} m</p>`, [
+      { texto: 'Reintentar', alClick: () => this.reiniciar() },
+      { texto: 'Menú', alClick: () => this.salir() },
+    ]);
+  }
+
+  ganar() {
+    this.estado = 'fin';
+    const r = registrarVictoria(this.cfg.id, this.tiempo, NIVELES.length);
+    const botones = [];
+    if (this.siguiente) botones.push({ texto: 'Siguiente nivel', alClick: () => this.siguiente() });
+    botones.push({ texto: 'Reintentar', alClick: () => this.reiniciar() }, { texto: 'Menú', alClick: () => this.salir() });
+    const record = r.record ? '🏆 ¡Nuevo récord!' : 'Mejor: ' + formatoTiempo(r.mejor, 3);
+    mostrarMensaje(`<h1>¡META!</h1><p>Tiempo: ${formatoTiempo(this.tiempo, 3)}</p><p>${record}</p>`, botones);
+  }
+
+  // ---------- Pausa (Esc) ----------
+  alTecla(codigo) {
+    if (codigo !== 'Escape') return;
+    if (this.estado === 'pausa') {
+      this.estado = this.antes;
+      this.ultimoNum = null;
+      ocultarMensaje();
+    } else if (['cuenta', 'jugando', 'muerto'].includes(this.estado)) {
+      this.antes = this.estado;
+      this.estado = 'pausa';
+      mostrarMensaje('<h1>PAUSA</h1>', [
+        { texto: 'Continuar', alClick: () => this.alTecla('Escape') },
+        { texto: 'Reiniciar', alClick: () => this.reiniciar() },
+        { texto: 'Salir', alClick: () => this.salir() },
+      ]);
+    }
+  }
+
+  // ---------- Cámara detrás del coche ----------
+  moverCamara(dt) {
+    const c = this.coche;
+    const cx = c.modelo.position.x, yaw = c.modelo.rotation.y; // posición real (con curva)
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const objetivo = new THREE.Vector3(cx - fx * 9, 4.5, c.z - fz * 9);
+    this.camara.position.lerp(objetivo, 1 - Math.exp(-6 * dt));
+    this.camara.lookAt(cx + fx * 12, 1.2, c.z + fz * 12);
+    const fov = 62 + Math.min(1, Math.max(0, c.vf) / 62) * 14; // más campo de visión = más sensación de velocidad
+    this.camara.fov += (fov - this.camara.fov) * (1 - Math.exp(-4 * dt));
+    this.camara.updateProjectionMatrix();
+  }
+}
+
+// ===== js/circuitos/rival.js =====
+// Coche rival controlado por el ordenador. Usa el MISMO coche y la misma física que el jugador:
+// solo decide qué "teclas" pulsar (acelerar, frenar, girar y turbo).
+
+const AJUSTES_CIRCUITO = { giro: 2.1, vMax: 40, vTurbo: 54 }; // todos los coches de una carrera corren igual
+const envolver = a => Math.atan2(Math.sin(a), Math.cos(a)); // deja un ángulo entre -π y π
+
+class Rival {
+  constructor(pista, cfg, pers, slot, habilidad) {
+    this.pista = pista;
+    this.vueltas = cfg.vueltas;
+    this.nombre = pers.nombre;
+    this.color = pers.carroceria;
+    this.habilidad = habilidad; // 0.86 a 0.95: qué parte de la velocidad máxima usa (así se les puede ganar)
+    this.coche = new Coche(cfg.grip, pers);
+    Object.assign(this.coche.aj, AJUSTES_CIRCUITO);
+    const s = pista.salida(slot);
+    this.coche.reiniciar(s.x, s.z, 0, s.yaw);
+    this.lat = s.lat;                          // carril por el que intenta ir
+    this.idx = this.idxPrev = pista.cercano(s.x, s.z);
+    this.acum = pista.acumInicial(this.idx);   // avance total (cuenta las vueltas)
+    this.fin = null;                           // tiempo al que llegó a meta
+    this.turbo = false;
+    this.parado = 0;
+  }
+
+  adelante(k) { // punto de la pista k puntos más adelante
+    const P = this.pista;
+    return P.cerrado ? (this.idx + k) % P.n : Math.min(P.n - 1, this.idx + k);
+  }
+
+  // Si hay un obstáculo en mi carril, me desvío hacia el lado con más sitio
+  evitar(obstaculos) {
+    const P = this.pista, n = P.n, tope = P.half - 2;
+    let lat = this.lat;
+    for (const o of obstaculos) {
+      let d = o.i - this.idx;
+      if (P.cerrado) d = ((d + n / 2 + n) % n) - n / 2;
+      if (d < 0 || d > 10) continue; // solo los que están unos 40 m por delante
+      if (Math.abs(o.lat - lat) < o.r + 2.4) lat = o.lat + (o.lat > 0 ? -1 : 1) * (o.r + 2.8);
+    }
+    return Math.max(-tope, Math.min(tope, lat));
+  }
+
+  actualizar(dt, obstaculos, tiempo) {
+    const c = this.coche, P = this.pista, n = P.n;
+    if (this.fin !== null) { c.actualizar(dt, {}); return; } // ya llegó: se queda rodando
+    const v = Math.max(0, c.vf), metros = P.largo / n;      // metros entre dos puntos de la pista
+    this.idx = P.cercano(c.x, c.z, this.idx);
+
+    // 1) Girar: apunta a un punto de la pista unos metros por delante, en su carril
+    const k = Math.max(4, Math.round((10 + 0.7 * v) / metros));
+    const j = this.adelante(k), lat = this.evitar(obstaculos);
+    const objX = P.px[j] - P.tz[j] * lat, objZ = P.pz[j] + P.tx[j] * lat;
+    const dif = envolver(Math.atan2(-(objX - c.x), -(objZ - c.z)) - c.yaw);
+
+    // 2) Velocidad: más despacio si la curva que viene es cerrada; turbo en las rectas
+    const ang = Math.abs(envolver(P.yaw(this.adelante(3 * k)) - P.yaw(this.idx)));
+    const vObj = c.aj.vMax * this.habilidad * Math.min(1, Math.max(0.5, 1 - 0.45 * ang));
+    if (!this.turbo && ang < 0.15 && c.energia > 0.7) this.turbo = true;
+    else if (this.turbo && (ang > 0.3 || c.energia < 0.15)) this.turbo = false;
+
+    c.actualizar(dt, { up: v < vObj, down: v > vObj + 6, steer: Math.max(-1, Math.min(1, -dif * 3)), turbo: this.turbo });
+
+    // 3) Avance y llegada a meta
+    let paso = this.idx - this.idxPrev;
+    if (P.cerrado) { if (paso > n / 2) paso -= n; else if (paso < -n / 2) paso += n; }
+    this.acum += paso;
+    this.idxPrev = this.idx;
+    if (this.acum >= (P.cerrado ? this.vueltas * n : n - 1)) this.fin = tiempo;
+
+    // 4) Si se queda atascado, lo recolocamos en la pista
+    this.parado = v < 2 ? this.parado + dt : 0;
+    if (this.parado > 3) { c.reiniciar(P.px[this.idx], P.pz[this.idx], 8, P.yaw(this.idx)); this.parado = 0; }
+  }
+}
+
+// ===== js/red/sala.js =====
+// Salas multijugador con PeerJS (conexión directa entre navegadores, sin servidor propio).
+// El anfitrión (quien crea la sala) es el centro: cada jugador le manda la posición de su coche
+// unas 20 veces por segundo y él se la reenvía a todos. También apunta quién ha llegado a meta.
+
+const PREFIJO = 'speedrush-';
+const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sin 0/O ni 1/I para no confundir al dictar el código
+const MAX_JUGADORES = 4;
+const INTERVALO = 0.05;  // segundos entre envíos (20 por segundo)
+const T_ESPERA = 12000;  // ms que esperamos antes de decir "no se puede conectar"
+const MSG_RED = 'No se ha podido conectar. Algunas redes (como la wifi de un instituto) bloquean este tipo de conexión: prueba con otra red o con los datos del móvil.';
+
+const r2 = n => Math.round(n * 100) / 100;
+const r3 = n => Math.round(n * 1000) / 1000;
+
+async function cargarPeer() {
+  if (globalThis.Peer) return globalThis.Peer;       // página única: PeerJS ya viene en un <script>
+  try { return (await import('peerjs')).default; }    // proyecto con módulos: importmap de index.html
+  catch (e) { throw { mensaje: 'No se ha podido cargar la librería de conexión (PeerJS). Comprueba tu conexión a internet.' }; }
+}
+
+function codigoAleatorio() {
+  let c = '';
+  for (let i = 0; i < 5; i++) c += LETRAS[Math.floor(Math.random() * LETRAS.length)];
+  return c;
+}
+
+// Texto que se enseña al jugador cuando algo falla
+function mensajeError(e) {
+  if (e && e.mensaje) return e.mensaje;
+  if (e && e.type === 'peer-unavailable') return 'No existe ninguna sala con ese código. Revisa que esté bien escrito y que el anfitrión siga en la sala.';
+  return MSG_RED;
+}
+
+// Los datos que llegan de otro ordenador no se fían: nos quedamos solo con textos cortos
+function limpiarPers(p) {
+  const r = { ...DEFECTO };
+  if (!p || typeof p !== 'object') return r;
+  for (const k of Object.keys(DEFECTO)) {
+    if (typeof p[k] !== 'string') continue;
+    r[k] = k === 'nombre' ? (p[k].trim().slice(0, 12) || 'Piloto') : p[k].slice(0, 20);
+  }
+  return r;
+}
+
+function nuevoJugador(id, pers, slot) {
+  // ult = última posición recibida · ver = cuenta de cambios · fin = tiempo al llegar a meta
+  return { id, pers, slot, listo: false, ult: null, ver: 0, fin: null };
+}
+
+class Sala {
+  constructor(pers) {
+    this.pers = limpiarPers(pers);
+    this.esAnfitrion = false;
+    this.codigo = '';
+    this.yo = '';                   // mi identificador dentro de la sala
+    this.jugadores = new Map();     // id -> jugador (yo incluido)
+    this.circuito = 1;
+    this.enCarrera = false;
+    this.alCambiar = () => {};      // cambió la lista de jugadores, los "listo" o el circuito
+    this.alEmpezar = () => {};      // el anfitrión empezó la carrera
+    this.alCerrar = () => {};       // se perdió la conexión (recibe el motivo)
+    this.peer = null;
+    this.conns = new Map();         // anfitrión: conexión con cada invitado
+    this.connAnfitrion = null;      // invitado: conexión con el anfitrión
+    this.cerrada = false;
+    this.reloj = 0;
+  }
+
+  get miSlot() { return this.jugadores.get(this.yo).slot; }
+
+  mandar(c, m) { try { if (c && c.open) c.send(m); } catch (e) { /* conexión cerrada: se tratará en "close" */ } }
+  difundir(m, salvo) { for (const [id, c] of this.conns) if (id !== salvo) this.mandar(c, m); }
+
+  // Abre la conexión con el servidor de PeerJS (solo sirve para presentar a los jugadores)
+  abrirPeer(Peer, id) {
+    return new Promise((ok, fallo) => {
+      const peer = new Peer(id);
+      const reloj = setTimeout(() => { peer.destroy(); fallo({ mensaje: MSG_RED }); }, T_ESPERA);
+      const alError = e => { clearTimeout(reloj); peer.destroy(); fallo(e); };
+      peer.on('error', alError);
+      peer.on('open', () => {
+        clearTimeout(reloj);
+        peer.off('error', alError);
+        peer.on('error', e => console.warn('PeerJS:', e && e.type));
+        this.peer = peer;
+        ok();
+      });
+    });
+  }
+
+  // ---------- Anfitrión ----------
+  async crear(circuitoId) {
+    const Peer = await cargarPeer();
+    this.esAnfitrion = true;
+    this.circuito = circuitoId;
+    this.yo = 'h';
+    this.jugadores.set('h', nuevoJugador('h', this.pers, 0));
+    for (let intento = 0; ; intento++) {
+      const codigo = codigoAleatorio();
+      try { await this.abrirPeer(Peer, PREFIJO + codigo); this.codigo = codigo; break; }
+      catch (e) { if (!e || e.type !== 'unavailable-id' || intento >= 4) throw e; } // código ya usado: probamos otro
+    }
+    this.peer.on('connection', c => this.alConectar(c));
+  }
+
+  alConectar(c) {
+    c.on('data', m => this.alMensaje(c, m));
+    c.on('close', () => this.quitar(c.peer));
+    c.on('error', () => this.quitar(c.peer));
+  }
+
+  alMensaje(c, m) {
+    if (this.cerrada || !m) return;
+    if (m.t === 'hola') return this.admitir(c, m.pers);
+    const j = this.jugadores.get(c.peer);
+    if (!j) return;
+    if (m.t === 'listo') { j.listo = !!m.v; this.difundir(this.mensajeSala()); this.alCambiar(); }
+    else if (m.t === 'pos' && m.e) { j.ult = m.e; j.ver++; }
+    else if (m.t === 'fin' && j.fin === null && typeof m.tiempo === 'number') { j.fin = m.tiempo; j.ver++; }
+  }
+
+  admitir(c, pers) {
+    if (this.jugadores.has(c.peer)) return;
+    if (this.enCarrera) return this.rechazar(c, 'La carrera ya ha empezado. Espera a que termine.');
+    if (this.jugadores.size >= MAX_JUGADORES) return this.rechazar(c, 'La sala está llena (máximo 4 jugadores).');
+    const usados = [...this.jugadores.values()].map(j => j.slot);
+    const slot = [0, 1, 2, 3].find(s => !usados.includes(s)); // casilla de la parrilla
+    this.conns.set(c.peer, c);
+    this.jugadores.set(c.peer, nuevoJugador(c.peer, limpiarPers(pers), slot));
+    this.mandar(c, { ...this.mensajeSala(), yo: c.peer });
+    this.difundir(this.mensajeSala(), c.peer);
+    this.alCambiar();
+  }
+
+  rechazar(c, motivo) {
+    this.mandar(c, { t: 'rechazo', motivo });
+    setTimeout(() => { try { c.close(); } catch (e) { /* ya cerrada */ } }, 300);
+  }
+
+  quitar(id) {
+    if (!this.jugadores.delete(id)) return;
+    this.conns.delete(id);
+    this.difundir(this.mensajeSala());
+    this.alCambiar();
+  }
+
+  mensajeSala() {
+    return {
+      t: 'sala', circuito: this.circuito, enCarrera: this.enCarrera,
+      jugadores: [...this.jugadores.values()].map(j => ({ id: j.id, pers: j.pers, slot: j.slot, listo: j.listo })),
+    };
+  }
+
+  cambiarCircuito(id) { this.circuito = id; this.difundir(this.mensajeSala()); this.alCambiar(); }
+
+  // El anfitrión pulsa "Empezar carrera"
+  empezar() {
+    this.enCarrera = true;
+    this.reiniciarDatos();
+    this.difundir({ t: 'empezar', circuito: this.circuito });
+  }
+
+  reiniciarDatos() {
+    for (const j of this.jugadores.values()) { j.fin = null; j.ult = null; j.ver++; }
+  }
+
+  // Terminada la carrera, se vuelve a la sala de espera
+  volverASala() {
+    this.enCarrera = false;
+    if (this.esAnfitrion) { for (const j of this.jugadores.values()) j.listo = false; this.difundir(this.mensajeSala()); }
+  }
+
+  // ---------- Invitado ----------
+  async unirse(codigo) {
+    const Peer = await cargarPeer();
+    await this.abrirPeer(Peer);
+    const c = this.connAnfitrion = this.peer.connect(PREFIJO + codigo, { serialization: 'json', reliable: true });
+    let unido = false;
+    await new Promise((ok, fallo) => {
+      const reloj = setTimeout(() => fin(fallo, { mensaje: MSG_RED }), T_ESPERA);
+      const fin = (f, v) => { clearTimeout(reloj); this.peer.off('error', alError); f(v); };
+      const alError = e => fin(fallo, e);
+      this.peer.on('error', alError);
+      c.on('open', () => this.mandar(c, { t: 'hola', pers: this.pers }));
+      c.on('error', alError);
+      c.on('close', () => { if (!unido) fin(fallo, { mensaje: MSG_RED }); else this.perdido('El anfitrión ha cerrado la sala o se ha perdido la conexión.'); });
+      c.on('data', m => {
+        if (m && m.t === 'sala' && m.yo && !unido) { unido = true; this.yo = m.yo; this.aplicarSala(m); fin(ok); }
+        else if (m && m.t === 'rechazo') fin(fallo, { mensaje: m.motivo });
+        else if (unido) this.alMensajeDeAnfitrion(m);
+      });
+    });
+  }
+
+  alMensajeDeAnfitrion(m) {
+    if (this.cerrada || !m) return;
+    if (m.t === 'sala') this.aplicarSala(m);
+    else if (m.t === 'empezar') {
+      this.enCarrera = true;
+      this.reiniciarDatos();
+      this.circuito = m.circuito;
+      this.alEmpezar({ circuito: m.circuito });
+    } else if (m.t === 'estado') {
+      for (const e of m.p) {
+        const j = this.jugadores.get(e.id);
+        if (j && e.id !== this.yo) { j.ult = e; j.fin = e.fin; j.ver++; }
+      }
+    }
+  }
+
+  aplicarSala(m) {
+    this.circuito = m.circuito;
+    this.enCarrera = m.enCarrera;
+    const nuevo = new Map();
+    for (const d of m.jugadores) { // mantenemos los datos de movimiento de los que ya estaban
+      const j = this.jugadores.get(d.id) || nuevoJugador(d.id, d.pers, d.slot);
+      Object.assign(j, { pers: d.pers, slot: d.slot, listo: d.listo });
+      nuevo.set(d.id, j);
+    }
+    this.jugadores = nuevo;
+    this.alCambiar();
+  }
+
+  marcarListo(v) { this.mandar(this.connAnfitrion, { t: 'listo', v }); }
+
+  perdido(motivo) {
+    if (this.cerrada) return;
+    this.salir();
+    this.alCerrar(motivo);
+  }
+
+  // ---------- Durante la carrera ----------
+  // Se llama en cada fotograma. e = { x, z, yaw, vf, acum, turbo, vis }
+  enviar(dt, e) {
+    this.reloj += dt;
+    if (this.reloj < INTERVALO) return;
+    this.reloj = 0;
+    const p = { x: r2(e.x), z: r2(e.z), yaw: r3(e.yaw), vf: r2(e.vf), acum: e.acum, turbo: e.turbo, vis: e.vis };
+    if (this.esAnfitrion) { // el anfitrión junta todas las posiciones y las manda a todos
+      this.jugadores.get(this.yo).ult = p;
+      const todos = [...this.jugadores.values()].filter(j => j.ult).map(j => ({ id: j.id, ...j.ult, fin: j.fin }));
+      this.difundir({ t: 'estado', p: todos });
+    } else this.mandar(this.connAnfitrion, { t: 'pos', e: p });
+  }
+
+  enviarFin(tiempo) {
+    if (this.esAnfitrion) { const yo = this.jugadores.get(this.yo); if (yo.fin === null) yo.fin = tiempo; }
+    else this.mandar(this.connAnfitrion, { t: 'fin', tiempo });
+  }
+
+  salir() {
+    this.cerrada = true;
+    for (const c of this.conns.values()) { try { c.close(); } catch (e) { /* ya cerrada */ } }
+    try { if (this.connAnfitrion) this.connAnfitrion.close(); } catch (e) { /* ya cerrada */ }
+    try { if (this.peer) this.peer.destroy(); } catch (e) { /* ya cerrada */ }
+    this.conns.clear();
+  }
+}
+
+// ===== js/red/remoto.js =====
+// Coche de otro jugador (de otro ordenador). Guardamos las posiciones que llegan y lo dibujamos
+// un poquito "en el pasado", entre dos posiciones conocidas: así se mueve suave aunque lleguen pocos datos.
+
+const RETARDO = 0.12;       // segundos de retraso al dibujarlo
+const MAX_EXTRAPOLAR = 0.25; // si no llegan datos, lo seguimos moviendo como mucho este tiempo
+const difAngulo = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+class Remoto {
+  constructor(jug, pista) {
+    this.id = jug.id;
+    this.nombre = jug.pers.nombre;
+    this.color = jug.pers.carroceria;
+    this.modelo = crearModeloCoche(jug.pers);
+    const s = pista.salida(jug.slot); // hasta que lleguen datos, está en su casilla de salida
+    Object.assign(this, { x: s.x, z: s.z, yaw: s.yaw, vf: 0, turbo: 0, vis: 1, fin: null,
+      acum: pista.acumInicial(pista.cercano(s.x, s.z)) });
+    this.buf = [];   // posiciones recibidas, con el momento en que llegaron
+    this.ver = -1;
+    this.poner();
+  }
+
+  // Mira si el jugador tiene datos nuevos (jug es el jugador de la sala)
+  recibir(jug, ahora) {
+    if (jug.ver === this.ver) return;
+    this.ver = jug.ver;
+    this.fin = jug.fin;
+    if (!jug.ult) { this.buf = []; return; } // carrera nueva: se borra lo anterior
+    this.buf.push({ t: ahora, ...jug.ult });
+    if (this.buf.length > 30) this.buf.shift();
+    this.acum = jug.ult.acum;
+  }
+
+  actualizar(ahora) {
+    const b = this.buf;
+    if (b.length) {
+      const t = ahora - RETARDO;
+      let i = b.length - 1;
+      while (i > 0 && b[i].t > t) i--; // b[i] = último dato anterior al instante que dibujamos
+      const a = b[i], c = b[i + 1];
+      let s = a;
+      if (a.t <= t && c) {            // entre dos datos: mezcla
+        const f = c.t > a.t ? (t - a.t) / (c.t - a.t) : 1;
+        s = { x: a.x + (c.x - a.x) * f, z: a.z + (c.z - a.z) * f, yaw: a.yaw + difAngulo(c.yaw - a.yaw) * f };
+      } else if (a.t <= t) {          // no hay dato más nuevo: seguimos en la misma dirección un momento
+        const d = Math.min(t - a.t, MAX_EXTRAPOLAR);
+        s = { x: a.x - Math.sin(a.yaw) * a.vf * d, z: a.z - Math.cos(a.yaw) * a.vf * d, yaw: a.yaw };
+      }
+      Object.assign(this, { x: s.x, z: s.z, yaw: s.yaw, vf: a.vf, turbo: a.turbo, vis: a.vis });
+    }
+    this.poner();
+  }
+
+  poner() {
+    this.modelo.position.set(this.x, 0, this.z);
+    this.modelo.rotation.y = this.yaw;
+    this.modelo.visible = this.vis !== 0;
+    const llama = this.modelo.userData.llama;
+    llama.visible = !!this.turbo;
+    llama.scale.z = 0.8 + Math.random() * 0.5;
+  }
+
+  // Para las colisiones: una copia con la forma que espera "chocarCoches"
+  comoCoche() {
+    return { x: this.x, z: this.z, yaw: this.yaw, vx: -Math.sin(this.yaw) * this.vf, vz: -Math.cos(this.yaw) * this.vf };
+  }
+}
+
+// ===== js/circuitos/carrera.js =====
+// Una carrera en circuito: vueltas, puntos de control, choques, revivir y minimapa.
+// Estados: cuenta -> corriendo <-> muerto -> fin   (y pausa en cualquier momento)
+
+const T_REAPARECER = 2.2, T_INMUNE = 3;
+const V_CHOQUE = 22; // m/s (~80 km/h): más rápido que esto, un obstáculo destruye el coche
+
+class Carrera {
+  // red = la sala multijugador (o null si no hay): con ella aparecen los coches de los demás jugadores
+  constructor(cfg, camara, reiniciar, salir, pers, nRivales = 0, red = null) {
+    this.cfg = cfg;
+    this.camara = camara;
+    this.reiniciar = reiniciar;
+    this.salir = salir;
+    this.nombre = pers.nombre;
+    this.red = red;
+    this.remotos = new Map(); // coches de otros jugadores: id -> Remoto
+    this.reloj = 0;           // segundos desde que empezó la pantalla (para suavizar a los demás)
+    this.menuAbierto = false;
+
+    this.escena = new THREE.Scene();
+    this.escena.background = new THREE.Color(cfg.cielo);
+    this.escena.fog = new THREE.Fog(cfg.cielo, 80, 260);
+    this.escena.add(new THREE.HemisphereLight(0xffffff, 0x998866, 1.0));
+    const sol = new THREE.DirectionalLight(0xffffff, 1.4);
+    sol.position.set(30, 60, 20);
+    this.escena.add(sol);
+
+    this.pista = new Pista(cfg);
+    this.pista.construir(this.escena);
+    this.piezas = new Piezas(this.escena);
+    this.nieve = cfg.nieve ? new Nieve(this.escena) : null;
+    this.coche = new Coche(cfg.grip, pers);
+    this.escena.add(this.coche.modelo);
+    Object.assign(this.coche.aj, AJUSTES_CIRCUITO); // gira más y va algo más lento que en autopista
+    this.minimapa = new Minimapa(document.getElementById('minimapa'), this.pista);
+
+    this.vuelta = 1;
+    this.sigCp = 1;        // siguiente punto de control que hay que cruzar (el 0 es la meta)
+    this.ultimoCp = 0;     // último que cruzaste: ahí reapareces
+    this.acum = 0;         // avance total en puntos de pista (cuenta las vueltas y evita atajos)
+    this.acumCp = 0;       // lo que valía "acum" en ese último punto de control
+    this.tiempo = 0;
+    this.estado = 'cuenta';
+    this.cuenta = 3;
+    this.ultimoNum = null;
+    this.invuln = 0;
+    this.tYa = 0;
+    this.tFinal = null;                   // tu tiempo al llegar a meta
+    const slotJ = red && red.jugadores.size > 1 ? red.miSlot : Math.min(2, nRivales); // casilla de salida del jugador
+    this.rivales = this.crearRivales(nRivales, slotJ, pers);
+    this.colocarEnSalida(slotJ);
+    if (red) this.sincronizarRemotos();
+    this.camara.fov = 62;
+    this.moverCamara(10); // coloca la cámara detrás del coche desde el principio
+    this.quitarOyente = alPulsar(c => this.alTecla(c));
+    ocultarMensaje();
+  }
+
+  destruir() { this.quitarOyente(); }
+
+  crearRivales(n, slotJ, pers) {
+    const slots = [0, 1, 2, 3].filter(s => s !== slotJ);
+    const colores = OPCIONES.carroceria.filter(c => c !== pers.carroceria);
+    const pick = a => a[Math.floor(Math.random() * a.length)];
+    return Array.from({ length: n }, (_, k) => {
+      const p = {
+        ...DEFECTO, nombre: 'Rival ' + (k + 1), carroceria: colores[(k * 3) % colores.length],
+        ruedaModelo: pick(OPCIONES.ruedaModelo), ruedaColor: pick(OPCIONES.ruedaColor),
+        turboColor: pick(OPCIONES.turboColor), turboEstilo: pick(OPCIONES.turboEstilo), aleron: pick(OPCIONES.aleron),
+      };
+      const r = new Rival(this.pista, this.cfg, p, slots[k], 0.86 + Math.random() * 0.09);
+      this.escena.add(r.coche.modelo);
+      return r;
+    });
+  }
+
+  // El jugador sale de una casilla de la parrilla, detrás de la meta
+  colocarEnSalida(slot) {
+    const P = this.pista, s = P.salida(slot);
+    this.coche.reiniciar(s.x, s.z, 0, s.yaw);
+    this.idx = this.idxPrev = P.cercano(s.x, s.z);
+    this.acum = P.acumInicial(this.idx);
+    this.acumCp = P.cerrado ? 0 : P.cps[0];
+  }
+
+  moverRivales(dt) {
+    const P = this.pista;
+    for (const r of this.rivales) {
+      const antes = r.fin;
+      r.actualizar(dt, P.obstaculos, this.tiempo);
+      const lat = P.lateral(r.idx, r.coche.x, r.coche.z);
+      if (Math.abs(lat) > P.half - 0.8) this.muro(lat, Math.sign(lat), r.coche, r.idx);
+      this.chocarObstaculos(r.coche, false); // los rivales solo rebotan
+      if (antes === null && r.fin !== null && this.estado === 'fin') this.mostrarResultados(); // llega un rival después de ti
+    }
+    // Choques entre coches: solo se empujan (el jugador no choca mientras parpadea)
+    const todos = this.rivales.map(r => r.coche);
+    if (this.estado === 'corriendo' && this.invuln <= 0) todos.push(this.coche);
+    for (let i = 0; i < todos.length; i++) for (let j = i + 1; j < todos.length; j++) this.chocarCoches(todos[i], todos[j]);
+  }
+
+  chocarCoches(a, b) {
+    if (Math.abs(a.x - b.x) > 6 || Math.abs(a.z - b.z) > 6) return;
+    for (const ka of [-1, 1]) for (const kb of [-1, 1]) { // cada coche son dos círculos
+      const dx = (a.x - Math.sin(a.yaw) * ka) - (b.x - Math.sin(b.yaw) * kb);
+      const dz = (a.z - Math.cos(a.yaw) * ka) - (b.z - Math.cos(b.yaw) * kb);
+      const d = Math.hypot(dx, dz) || 0.01;
+      if (d >= 2.2) continue;
+      const nx = dx / d, nz = dz / d, m = (2.2 - d) / 2;
+      a.x += nx * m; a.z += nz * m; b.x -= nx * m; b.z -= nz * m;
+      const vn = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz; // velocidad con la que se acercan
+      if (vn < 0) { a.vx -= 0.6 * vn * nx; a.vz -= 0.6 * vn * nz; b.vx += 0.6 * vn * nx; b.vz += 0.6 * vn * nz; }
+    }
+  }
+
+  // Orden de la carrera: primero los que han llegado (por tiempo) y luego los demás por avance
+  clasificacion() {
+    const lista = [{ nombre: this.nombre, propio: true, fin: this.tFinal, acum: this.acum },
+      ...this.rivales.map(r => ({ nombre: r.nombre, propio: false, fin: r.fin, acum: r.acum })),
+      ...[...this.remotos.values()].map(r => ({ nombre: r.nombre, propio: false, fin: r.fin, acum: r.acum }))];
+    return lista.sort((a, b) => {
+      if (a.fin !== null && b.fin !== null) return a.fin - b.fin;
+      if (a.fin !== null) return -1;
+      if (b.fin !== null) return 1;
+      return b.acum - a.acum;
+    });
+  }
+
+  totalCoches() { return this.rivales.length + this.remotos.size + 1; }
+
+  posicion() { return this.clasificacion().findIndex(f => f.propio) + 1; }
+
+  // Tabla de resultados (se actualiza cuando llegan los rivales que faltaban)
+  mostrarResultados() {
+    const filas = this.clasificacion().map((f, i) =>
+      `<tr class="${f.propio ? 'yo' : ''}"><td>${i + 1}º</td><td>${escapar(f.nombre)}</td><td>${f.fin !== null ? formatoTiempo(f.fin, 3) : 'en carrera'}</td></tr>`).join('');
+    mostrarMensaje(`<h1>¡Carrera terminada!</h1><table class="tabla"><tr><th>Pos</th><th>Piloto</th><th>Tiempo</th></tr>${filas}</table>`, [
+      { texto: this.red ? 'Volver a la sala' : 'Otra carrera', alClick: () => this.reiniciar() },
+      { texto: this.red ? 'Salir de la sala' : 'Menú', alClick: () => this.salir() },
+    ]);
+  }
+
+  colocarEnCp(k, velocidad) {
+    const P = this.pista, i = P.cps[k];
+    this.coche.reiniciar(P.px[i], P.pz[i], velocidad, P.yaw(i));
+    this.idx = this.idxPrev = i;
+  }
+
+  // ---------- Bucle ----------
+  actualizar(dt) {
+    if (this.estado === 'pausa') return;
+    const c = this.coche;
+    if (this.estado === 'cuenta') this.contar(dt);
+    else if (this.estado === 'corriendo') this.correr(dt);
+    else if (this.estado === 'muerto') this.esperar(dt);
+    else if (this.estado === 'fin') c.actualizar(dt, {});
+    if (this.estado !== 'cuenta') {
+      this.tiempo += dt; // el reloj de la carrera sigue aunque estés destruido o hayas llegado
+      this.moverRivales(dt);
+    }
+    this.reloj += dt;
+    if (this.red) this.actualizarRed(dt);
+
+    this.piezas.actualizar(dt);
+    if (this.nieve) this.nieve.actualizar(dt, c.x, c.z);
+    this.moverCamara(dt);
+    actualizarHudCarrera({
+      tiempo: this.tFinal === null ? this.tiempo : this.tFinal, kmh: Math.abs(c.vf) * 3.6, turbo: c.energia,
+      vuelta: Math.min(this.vuelta, this.cfg.vueltas), vueltas: this.cfg.vueltas,
+      pos: this.posicion(), total: this.totalCoches(), texto: this.textoPunto(),
+    });
+    this.minimapa.dibujar([...this.rivales.map(r => ({ x: r.coche.x, z: r.coche.z, color: r.color, propio: false })),
+      ...[...this.remotos.values()].map(r => ({ x: r.x, z: r.z, color: r.color, propio: false })),
+      { x: c.x, z: c.z, color: '#ffd23f', propio: true }]);
+  }
+
+  contar(dt) {
+    this.cuenta -= dt;
+    if (this.cuenta <= 0) {
+      this.estado = 'corriendo';
+      this.tYa = 0.7;
+      mostrarMensaje('<h1>¡YA!</h1>');
+      return;
+    }
+    const n = Math.ceil(this.cuenta);
+    if (n !== this.ultimoNum) { this.ultimoNum = n; mostrarMensaje(`<h1>${n}</h1>`); }
+  }
+
+  correr(dt) {
+    const c = this.coche, P = this.pista;
+    if (this.tYa > 0 && (this.tYa -= dt) <= 0) ocultarMensaje();
+    c.actualizar(dt, leerControles());
+
+    // Dónde estoy respecto a la pista
+    this.idx = P.cercano(c.x, c.z, this.idx);
+    const lat = P.lateral(this.idx, c.x, c.z), signo = Math.sign(lat), a = Math.abs(lat);
+    if (signo !== 0 && P.barr[this.idx] === signo && a > P.half + 0.3) return this.morir(true); // barranco
+    if (a > P.half - 0.8 && P.barr[this.idx] !== signo) this.muro(lat, signo); // valla: te devuelve a la pista
+
+    this.avanzar();
+    if (this.estado !== 'corriendo') return;
+
+    if (this.invuln > 0) {
+      this.invuln -= dt;
+      c.modelo.visible = this.invuln <= 0 || Math.floor(this.invuln * 8) % 2 === 0; // parpadeo
+    } else this.chocarObstaculos();
+  }
+
+  // Valla: te devuelve a la pista, te frena un poco y te gira hacia la dirección de la pista
+  muro(lat, signo, c = this.coche, i = this.idx) {
+    const P = this.pista;
+    const nx = -P.tz[i], nz = P.tx[i], ex = lat - signo * (P.half - 0.8);
+    c.x -= ex * nx; c.z -= ex * nz;
+    const vn = c.vx * nx + c.vz * nz;
+    if (vn * signo > 0) { c.vx -= 1.3 * vn * nx; c.vz -= 1.3 * vn * nz; }
+    c.vx *= 0.97; c.vz *= 0.97;
+    const d = Math.atan2(Math.sin(P.yaw(i) - c.yaw), Math.cos(P.yaw(i) - c.yaw));
+    c.yaw += d * 0.08; // así no te quedas pegado a la valla mirando hacia ella
+    c.sincronizar();
+  }
+
+  // Los obstáculos son círculos; el coche se aproxima con dos círculos (delante y detrás)
+  chocarObstaculos(c = this.coche, jugador = true) {
+    for (const o of this.pista.obstaculos) {
+      if (Math.abs(o.x - c.x) > 10 || Math.abs(o.z - c.z) > 10) continue;
+      for (const k of [-1, 1]) {
+        const cx = c.x - Math.sin(c.yaw) * k, cz = c.z - Math.cos(c.yaw) * k;
+        const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz) || 0.01, lim = 1.1 + o.r;
+        if (d >= lim) continue;
+        if (jugador && Math.hypot(c.vx, c.vz) > V_CHOQUE) return this.morir(false); // golpe fuerte (los rivales solo rebotan)
+        const nx = dx / d, nz = dz / d;                                     // golpe suave: solo empuja
+        c.x += nx * (lim - d); c.z += nz * (lim - d);
+        const vn = c.vx * nx + c.vz * nz;
+        if (vn < 0) { c.vx -= 1.4 * vn * nx; c.vz -= 1.4 * vn * nz; }
+        c.vx *= 0.8; c.vz *= 0.8;
+      }
+    }
+  }
+
+  // En punto a punto no hay vueltas: se muestran los metros que faltan
+  textoPunto() {
+    const P = this.pista;
+    if (P.cerrado) return undefined;
+    return 'Faltan ' + Math.max(0, Math.round(P.largo * (1 - this.acum / (P.n - 1)))) + ' m · ' + this.posicion() + 'º/' + this.totalCoches();
+  }
+
+  // ---------- Vueltas y puntos de control ----------
+  avanzar() {
+    const P = this.pista, n = P.n;
+    let paso = this.idx - this.idxPrev;
+    if (P.cerrado && paso > n / 2) paso -= n; else if (P.cerrado && paso < -n / 2) paso += n; // cruzar la meta da la vuelta al contador
+    this.acum += paso;
+    this.idxPrev = this.idx;
+    if (!P.cerrado) { // punto a punto: se cruzan los puntos de control en orden y el último es la meta
+      if (this.acum < P.cps[this.sigCp]) return;
+      this.ultimoCp = this.sigCp;
+      this.acumCp = P.cps[this.sigCp];
+      if (this.sigCp === P.cps.length - 1) return this.terminar();
+      this.sigCp++;
+      return;
+    }
+
+    const objetivo = this.sigCp === 0 ? this.vuelta * n : (this.vuelta - 1) * n + P.cps[this.sigCp];
+    if (this.acum < objetivo) return;
+    this.ultimoCp = this.sigCp;
+    this.acumCp = objetivo;
+    if (this.sigCp === 0) {
+      this.vuelta++;
+      if (this.vuelta > this.cfg.vueltas) return this.terminar();
+      this.sigCp = 1;
+    } else this.sigCp = (this.sigCp + 1) % P.cps.length;
+  }
+
+  // ---------- Morir y revivir ----------
+  morir(cae) {  // (antes se llamaba "destruir" y pisaba a la función que quita la escucha del teclado)
+    const c = this.coche;
+    this.estado = 'muerto';
+    this.espera = T_REAPARECER;
+    this.cae = cae;
+    this.vy = 0;
+    if (!cae) { this.piezas.explotar(c.x, c.z, c.vx * 0.3, c.vz * 0.3); c.modelo.visible = false; }
+    c.vx = c.vz = 0;
+    c.vf = 0;
+    c.turboActivo = false;
+  }
+
+  esperar(dt) {
+    const m = this.coche.modelo;
+    if (this.cae) { // cae por el barranco
+      this.vy -= 30 * dt;
+      m.position.y += this.vy * dt;
+      if (m.position.y < -30) m.visible = false;
+    }
+    if ((this.espera -= dt) > 0) return;
+    this.cae = false;
+    this.colocarEnCp(this.ultimoCp, 10);
+    this.acum = this.acumCp;
+    this.invuln = T_INMUNE;
+    this.estado = 'corriendo';
+  }
+
+  // ---------- Final ----------
+  terminar() {
+    this.estado = 'fin';
+    this.tFinal = this.tiempo;
+    if (this.red) this.red.enviarFin(this.tiempo);
+    this.mostrarResultados();
+  }
+
+  // ---------- Pausa (Esc) ----------
+  alTecla(codigo) {
+    if (codigo !== 'Escape') return;
+    if (this.red) return this.menuRed(); // con otros jugadores la carrera no se para
+    if (this.estado === 'pausa') {
+      this.estado = this.antes;
+      this.ultimoNum = null;
+      ocultarMensaje();
+    } else if (['cuenta', 'corriendo', 'muerto'].includes(this.estado)) {
+      this.antes = this.estado;
+      this.estado = 'pausa';
+      mostrarMensaje('<h1>PAUSA</h1>', [
+        { texto: 'Continuar', alClick: () => this.alTecla('Escape') },
+        { texto: 'Reiniciar', alClick: () => this.reiniciar() },
+        { texto: 'Salir', alClick: () => this.salir() },
+      ]);
+    }
+  }
+
+  // ---------- Multijugador ----------
+  // Crea los coches de los jugadores nuevos y quita los de los que se han ido
+  sincronizarRemotos() {
+    const R = this.red;
+    let cambio = false;
+    for (const j of R.jugadores.values()) {
+      if (j.id === R.yo || this.remotos.has(j.id)) continue;
+      const r = new Remoto(j, this.pista);
+      this.escena.add(r.modelo);
+      this.remotos.set(j.id, r);
+    }
+    for (const [id, r] of this.remotos) {
+      if (R.jugadores.has(id)) continue;
+      this.escena.remove(r.modelo); // se ha desconectado: su coche desaparece y la carrera sigue
+      this.remotos.delete(id);
+      cambio = true;
+    }
+    return cambio;
+  }
+
+  actualizarRed(dt) {
+    const R = this.red, c = this.coche;
+    let nuevoFin = this.sincronizarRemotos();
+    for (const r of this.remotos.values()) {
+      const antes = r.fin;
+      r.recibir(R.jugadores.get(r.id), this.reloj);
+      r.actualizar(this.reloj);
+      if (antes === null && r.fin !== null) nuevoFin = true;
+    }
+    if (nuevoFin && this.estado === 'fin') this.mostrarResultados(); // alguien llegó (o se fue) después de ti
+    if (this.estado !== 'cuenta') {
+      R.enviar(dt, { x: c.x, z: c.z, yaw: c.yaw, vf: c.vf, acum: this.acum, turbo: c.turboActivo ? 1 : 0, vis: c.modelo.visible ? 1 : 0 });
+    }
+    if (this.estado === 'corriendo' && this.invuln <= 0) { // los coches de otros jugadores te empujan, pero no te destruyen
+      for (const r of this.remotos.values()) if (r.vis !== 0) this.chocarCoches(c, r.comoCoche());
+    }
+  }
+
+  menuRed() {
+    if (this.estado === 'fin') return;
+    this.menuAbierto = !this.menuAbierto;
+    if (!this.menuAbierto) return ocultarMensaje();
+    mostrarMensaje('<h1>MENÚ</h1><p>La carrera sigue mientras tanto</p>', [
+      { texto: 'Continuar', alClick: () => this.menuRed() },
+      { texto: 'Salir de la sala', alClick: () => this.salir() },
+    ]);
+  }
+
+  // ---------- Cámara detrás del coche ----------
+  moverCamara(dt) {
+    const c = this.coche;
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+    const objetivo = new THREE.Vector3(c.x - fx * 9, 4.5, c.z - fz * 9);
+    this.camara.position.lerp(objetivo, 1 - Math.exp(-6 * dt));
+    this.camara.lookAt(c.x + fx * 12, 1.2, c.z + fz * 12);
+    const fov = 62 + Math.min(1, Math.max(0, c.vf) / 62) * 14;
+    this.camara.fov += (fov - this.camara.fov) * (1 - Math.exp(-4 * dt));
+    this.camara.updateProjectionMatrix();
+  }
+}
+
+// ===== js/ui/garaje.js =====
+// Garaje: escena 3D con el coche girando + panel para personalizarlo.
+// También sirve de fondo del menú principal.
+
+const el = (tag, clase, texto) => {
+  const e = document.createElement(tag);
+  if (clase) e.className = clase;
+  if (texto) e.textContent = texto;
+  return e;
+};
+
+class Garaje {
+  constructor(renderer) {
+    this.escena = new THREE.Scene();
+    this.escena.background = new THREE.Color(0x1b2330);
+    this.escena.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.1));
+    const luz = new THREE.DirectionalLight(0xffffff, 1.3);
+    luz.position.set(5, 10, 6);
+    this.escena.add(luz);
+    const peana = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.4, 0.3, 32), new THREE.MeshLambertMaterial({ color: 0x2d3748 }));
+    peana.position.y = -0.15;
+    this.escena.add(peana);
+
+    this.camara = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+    this.camara.position.set(0, 3.4, 9.5);
+    this.camara.lookAt(0, 0.9, 0);
+    this.angulo = 0.5;
+    this.editando = false;
+    this.arrastrando = false;
+    this.coche = null;
+
+    // Girar el coche arrastrando con el ratón o el dedo
+    let x0 = 0;
+    renderer.domElement.addEventListener('pointerdown', e => { this.arrastrando = true; x0 = e.clientX; });
+    addEventListener('pointerup', () => (this.arrastrando = false));
+    addEventListener('pointermove', e => {
+      if (this.arrastrando) { this.angulo += (e.clientX - x0) * 0.01; x0 = e.clientX; }
+    });
+  }
+
+  mostrar(pers) { this.pers = pers; this.reconstruir(); }
+
+  reconstruir() {
+    if (this.coche) this.escena.remove(this.coche);
+    this.coche = crearModeloCoche(this.pers);
+    this.escena.add(this.coche);
+  }
+
+  actualizar(dt) {
+    if (!this.arrastrando) this.angulo += dt * 0.5;
+    this.coche.rotation.y = this.angulo;
+    const llama = this.coche.userData.llama;
+    llama.visible = this.editando; // en el garaje se ve el turbo encendido
+    llama.scale.z = 0.8 + Math.random() * 0.5;
+  }
+
+  // Al abrir el panel, el coche se desplaza para no quedar tapado
+  redimensionar() {
+    this.camara.aspect = innerWidth / innerHeight;
+    if (!this.editando) this.camara.clearViewOffset();
+    else if (innerWidth > 700) this.camara.setViewOffset(innerWidth, innerHeight, 150, 0, innerWidth, innerHeight);
+    else this.camara.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.2, innerWidth, innerHeight);
+    this.camara.updateProjectionMatrix();
+  }
+
+  abrirEditor(volver) {
+    this.pers = cargarPers();
+    this.reconstruir();
+    this.editando = true;
+    this.redimensionar();
+    const p = document.getElementById('garaje');
+    p.innerHTML = '';
+    p.style.display = 'flex';
+    p.append(el('h2', '', 'Garaje'));
+
+    p.append(el('label', '', 'Nombre del piloto'));
+    const nombre = el('input');
+    nombre.maxLength = 12;
+    nombre.value = this.pers.nombre;
+    nombre.oninput = () => { this.pers.nombre = nombre.value; guardarPers(this.pers); };
+    p.append(nombre);
+
+    const marcar = () => p.querySelectorAll('button[data-clave]').forEach(b =>
+      b.classList.toggle('sel', this.pers[b.dataset.clave] === b.dataset.v));
+
+    const grupo = (titulo, clave, esColor) => {
+      p.append(el('label', '', titulo));
+      const fila = el('div', 'fila');
+      for (const v of OPCIONES[clave]) {
+        const b = el('button', esColor ? 'muestra' : 'ficha', esColor ? '' : ETIQUETAS[v]);
+        if (esColor) b.style.background = v;
+        b.dataset.clave = clave;
+        b.dataset.v = v;
+        b.onclick = () => { this.pers[clave] = v; guardarPers(this.pers); this.reconstruir(); marcar(); };
+        fila.append(b);
+      }
+      p.append(fila);
+    };
+    grupo('Color de la carrocería', 'carroceria', true);
+    grupo('Ruedas', 'ruedaModelo', false);
+    grupo('Color de las llantas', 'ruedaColor', true);
+    grupo('Color del turbo', 'turboColor', true);
+    grupo('Estilo del turbo', 'turboEstilo', false);
+    grupo('Alerón', 'aleron', false);
+    marcar();
+
+    const salir = el('button', 'volver', 'Volver al menú');
+    salir.onclick = () => {
+      if (!this.pers.nombre.trim()) this.pers.nombre = 'Piloto';
+      guardarPers(this.pers);
+      p.style.display = 'none';
+      this.editando = false;
+      this.redimensionar();
+      volver();
+    };
+    p.append(salir);
+  }
+}
+
+// ===== js/main.js =====
+// Punto de entrada: renderizador, menús y paso entre pantallas.
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+
+const camara = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 400);
+const garaje = new Garaje(renderer); // también hace de fondo del menú
+let partida = null, carrera = null, sala = null;
+let modo = 'menu', nivel = 0, circuito = 0, rivales = 3;
+let enEspera = false; // true mientras se ve la sala de espera (para refrescarla cuando entra o sale alguien)
+
+function poner(m, hud = 'solitario') { modo = m; document.body.dataset.modo = m; document.body.dataset.hud = hud; }
+
+// Vuelve al fondo del garaje (con el coche girando) para enseñar un menú encima
+function aMenu() { poner('menu'); garaje.mostrar(cargarPers()); }
+
+function pararJuego() {
+  if (partida) { partida.destruir(); partida = null; }
+  if (carrera) { carrera.destruir(); carrera = null; }
+}
+
+function cerrarSala() {
+  if (sala) { sala.salir(); sala = null; }
+}
+
+// ---------- Menú principal y solitario ----------
+function menuPrincipal() {
+  pararJuego();
+  cerrarSala();
+  aMenu();
+  mostrarMensaje('<h1>SPEED RUSH</h1>', [
+    { texto: 'Solitario', alClick: menuNiveles },
+    { texto: 'Multijugador', alClick: menuMultijugador },
+    { texto: 'Garaje', alClick: abrirGaraje },
+  ]);
+}
+
+function menuNiveles() {
+  const prog = cargarProgreso();
+  const botones = NIVELES.map((n, i) => {
+    const record = prog.mejores[n.id];
+    const texto = n.id + ' · ' + n.nombre + (record !== undefined ? '  🏆 ' + formatoTiempo(record, 3) : '');
+    return n.id <= prog.desbloqueado
+      ? { texto, alClick: () => { nivel = i; iniciar(); } }
+      : { texto, desactivado: true, etiqueta: 'Bloqueado' };
+  });
+  botones.push({ texto: 'Volver', alClick: menuPrincipal });
+  mostrarMensaje('<h1>Elige nivel</h1>', botones);
+}
+
+function abrirGaraje() {
+  poner('garaje');
+  ocultarMensaje();
+  garaje.abrirEditor(menuPrincipal);
+}
+
+function iniciar() { // también es el "Reintentar"
+  pararJuego();
+  poner('juego');
+  const hayOtro = nivel + 1 < NIVELES.length;
+  partida = new Partida(NIVELES[nivel], camara, iniciar, menuPrincipal, cargarPers(),
+    hayOtro ? () => { nivel++; iniciar(); } : null);
+}
+
+// ---------- Multijugador: menús ----------
+function menuMultijugador() {
+  cerrarSala();
+  mostrarMensaje('<h1>Multijugador</h1>', [
+    { texto: 'Crear sala', alClick: menuFormato },
+    { texto: 'Unirse a una sala', alClick: () => menuUnirse() },
+    { texto: 'Volver', alClick: menuPrincipal },
+  ]);
+}
+
+function menuFormato() {
+  enEspera = false;
+  mostrarMensaje('<h1>Formato de carrera</h1>', [
+    { texto: 'Coches rivales: ' + rivales, alClick: () => { rivales = (rivales + 1) % 4; menuFormato(); } },
+    { texto: 'Circuito con vueltas', alClick: () => menuCircuitos(false) },
+    { texto: 'Punto a punto', alClick: () => menuCircuitos(true) },
+    { texto: 'Volver', alClick: () => (sala ? menuEspera() : menuMultijugador()) },
+  ]);
+}
+
+function menuCircuitos(abierto) {
+  const rv = rivales ? rivales + (rivales > 1 ? ' rivales' : ' rival') + ' del ordenador (solo si estás solo en la sala)' : 'sin rivales del ordenador';
+  mostrarMensaje('<h1>Elige circuito</h1><p>' + (abierto ? 'De la salida a la meta' : '3 vueltas') + ' · ' + rv + '</p>', [
+    ...CIRCUITOS.filter(c => !!c.abierto === abierto).map(c => ({
+      texto: c.id + ' · ' + c.nombre,
+      alClick: () => {
+        circuito = CIRCUITOS.indexOf(c);
+        if (sala) { sala.cambiarCircuito(c.id); menuEspera(); } // ya hay sala: solo cambia el circuito
+        else crearSala();
+      },
+    })),
+    { texto: 'Volver', alClick: menuFormato },
+  ]);
+}
+
+// puedeJugarSolo: si falla al crear la sala, se ofrece practicar sin conexión contra los coches del ordenador
+function errorRed(e, puedeJugarSolo = false) {
+  const botones = [{ texto: 'Volver', alClick: menuMultijugador }];
+  if (puedeJugarSolo) botones.unshift({ texto: 'Jugar solo sin conexión', alClick: jugarSinSala });
+  mostrarMensaje('<h1>Sin conexión</h1><p>' + escapar(mensajeError(e)) + '</p>' +
+    (puedeJugarSolo ? '<p>Mientras tanto puedes practicar este circuito solo.</p>' : ''), botones);
+}
+
+// Carrera de práctica sin sala ni red (con los coches rivales del ordenador)
+function jugarSinSala() {
+  enEspera = false;
+  pararJuego();
+  poner('juego', 'carrera');
+  carrera = new Carrera(CIRCUITOS[circuito], camara, jugarSinSala, menuPrincipal, cargarPers(), rivales, null);
+}
+
+// Qué hacer cuando la sala avisa de algo (se usa igual para el anfitrión y para los invitados)
+function configurarSala() {
+  sala.alCambiar = () => { if (enEspera) menuEspera(); }; // en carrera, los cambios los gestiona la propia carrera
+  sala.alEmpezar = info => iniciarCarreraRed(info.circuito, 0);
+  sala.alCerrar = motivo => {
+    pararJuego();
+    sala = null;
+    enEspera = false;
+    aMenu();
+    mostrarMensaje('<h1>Sala cerrada</h1><p>' + escapar(motivo) + '</p>', [{ texto: 'Menú', alClick: menuPrincipal }]);
+  };
+}
+
+async function crearSala() {
+  mostrarMensaje('<h1>Creando sala…</h1>');
+  const nueva = new Sala(cargarPers());
+  try { await nueva.crear(CIRCUITOS[circuito].id); }
+  catch (e) { nueva.salir(); return errorRed(e, true); }
+  sala = nueva;
+  configurarSala();
+  menuEspera();
+}
+
+function menuUnirse(aviso = '') {
+  mostrarMensaje('<h1>Unirse a una sala</h1><p>Escribe el código que te ha dado tu amigo</p>' + aviso, [
+    { texto: 'Entrar', alClick: unirse },
+    { texto: 'Volver', alClick: menuMultijugador },
+  ]);
+  const campo = document.createElement('input');
+  campo.id = 'codigo';
+  campo.maxLength = 5;
+  campo.placeholder = 'CÓDIGO';
+  campo.autocomplete = 'off';
+  campo.oninput = () => { campo.value = campo.value.toUpperCase(); };
+  campo.onkeydown = e => { if (e.key === 'Enter') unirse(); };
+  const el = document.getElementById('mensaje');
+  el.insertBefore(campo, el.querySelector('button'));
+  campo.focus();
+}
+
+async function unirse() {
+  const codigo = document.getElementById('codigo').value.trim().toUpperCase();
+  if (codigo.length !== 5) return menuUnirse('<p>El código tiene 5 letras o números.</p>');
+  mostrarMensaje('<h1>Conectando…</h1>');
+  const nueva = new Sala(cargarPers());
+  try { await nueva.unirse(codigo); }
+  catch (e) { nueva.salir(); return errorRed(e); }
+  sala = nueva;
+  configurarSala();
+  menuEspera();
+}
+
+// Sala de espera: lista de jugadores y botones según seas anfitrión o invitado
+function menuEspera() {
+  if (!sala) return;
+  enEspera = true;
+  if (modo !== 'menu') aMenu();
+  const c = CIRCUITOS.find(x => x.id === sala.circuito);
+  const lista = [...sala.jugadores.values()].map(j => {
+    const etiqueta = j.id === 'h' ? ' (anfitrión)' : (j.listo ? ' ✔ listo' : '');
+    return '<div' + (j.id === sala.yo ? ' class="yo"' : '') + '>● ' + escapar(j.pers.nombre) + etiqueta + '</div>';
+  }).join('');
+  const formato = c.abierto ? 'punto a punto' : c.vueltas + ' vueltas';
+  const solo = sala.esAnfitrion && sala.jugadores.size === 1 && rivales
+    ? '<p>Estás solo: saldrás con ' + rivales + (rivales > 1 ? ' coches' : ' coche') + ' del ordenador</p>' : '';
+  const botones = sala.esAnfitrion
+    ? [{ texto: 'Empezar carrera', alClick: empezarCarrera }, { texto: 'Cambiar circuito', alClick: menuFormato }]
+    : [{ texto: sala.jugadores.get(sala.yo).listo ? 'Ya no estoy listo' : 'Estoy listo', alClick: () => sala.marcarListo(!sala.jugadores.get(sala.yo).listo) }];
+  botones.push({ texto: 'Salir de la sala', alClick: menuPrincipal });
+  mostrarMensaje(
+    '<h1>Sala <span class="codigo">' + sala.codigo + '</span></h1>' +
+    (sala.esAnfitrion ? '<p>Pasa este código a tus amigos (máximo 4 jugadores)</p>' : '<p>Esperando a que el anfitrión empiece</p>') +
+    '<p>' + escapar(c.nombre) + ' · ' + formato + '</p><div class="jugadores">' + lista + '</div>' + solo, botones);
+}
+
+// ---------- Multijugador: carrera ----------
+function empezarCarrera() {
+  const solo = sala.jugadores.size === 1;
+  sala.empezar();
+  iniciarCarreraRed(sala.circuito, solo ? rivales : 0);
+}
+
+function iniciarCarreraRed(circuitoId, nRivales) {
+  enEspera = false;
+  pararJuego();
+  circuito = CIRCUITOS.findIndex(c => c.id === circuitoId);
+  poner('juego', 'carrera');
+  carrera = new Carrera(CIRCUITOS[circuito], camara, volverASala, menuPrincipal, cargarPers(), nRivales, sala);
+}
+
+function volverASala() {
+  pararJuego();
+  sala.volverASala();
+  aMenu();
+  menuEspera();
+}
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camara.aspect = innerWidth / innerHeight;
+  camara.updateProjectionMatrix();
+  garaje.redimensionar();
+});
+
+let ultimo = performance.now();
+function bucle(ahora) {
+  const dt = Math.min((ahora - ultimo) / 1000, 0.05);
+  ultimo = ahora;
+  if (modo === 'juego') {
+    const juego = carrera || partida;
+    juego.actualizar(dt);
+    renderer.render(juego.escena, camara);
+  } else {
+    garaje.actualizar(dt);
+    renderer.render(garaje.escena, garaje.camara);
+  }
+  requestAnimationFrame(bucle);
+}
+
+menuPrincipal();
+requestAnimationFrame(bucle);
+
+</script>
+</body>
+</html>

@@ -121,6 +121,20 @@ body:not([data-modo="juego"]) #repeticion-btn { display: none !important; }
 #mensaje.larga > button { order: -1; }
 #mensaje.larga > table { flex: 0 0 100%; }
 
+/* Móviles estrechos (en vertical): botones más pequeños y los de la derecha en dos filas, para que quepa el verde de acelerar */
+@media (max-width: 700px) {
+  #tactil { padding-left: 10px; padding-right: 10px; }
+  #tactil button { width: 54px; height: 54px; font-size: 20px; }
+  #tactil button.g { width: 68px; height: 68px; }
+  #tactil button.t { font-size: 10px; }
+  #tactil .grupo { gap: 6px; }
+  #tactil .grupo:nth-child(2) { display: grid; grid-template-columns: auto auto; align-items: end; justify-items: end; }
+  #turbo { bottom: 170px; }
+}
+
+/* Foco visible para moverse por los menús con el mando */
+#mensaje button:focus-visible, #garaje button:focus-visible, #mensaje button:focus { outline: 3px solid #fff; outline-offset: 2px; }
+
 #info { top: calc(14px + env(safe-area-inset-top, 0px)); }
 #progreso { top: calc(18px + env(safe-area-inset-top, 0px)); }
 
@@ -426,14 +440,84 @@ function alPulsar(f) {
   return () => oyentes.delete(f);
 }
 
+// ---------- Mando (gamepad) ----------
+// Palanca izquierda = girar · gatillo derecho (RT/R2) = acelerar · gatillo izquierdo o B = frenar · A (abajo) = turbo
+// X (izquierda) = usar objeto · Y (arriba) = cámara · Start = pausa · cruceta y A/B = moverse por los menús
+const ZONA_MUERTA = 0.18;
+let mandoPrevio = [];
+let mandoSondeando = false;
+
+function leerMando() {
+  const lista = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()] : [];
+  const g = lista.find(x => x && x.connected);
+  if (!g) return null;
+  const b = i => !!(g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value > 0.4));
+  const eje = Math.abs(g.axes[0] || 0) > ZONA_MUERTA ? g.axes[0] : 0;
+  const cruz = (b(15) ? 1 : 0) - (b(14) ? 1 : 0);
+  return {
+    up: b(7) || b(12) || (g.buttons[7] && g.buttons[7].value > 0.1),
+    down: b(6) || b(1) || b(13),
+    steer: Math.max(-1, Math.min(1, eje || cruz)),
+    turbo: b(0),
+    botones: g.buttons.map((_, i) => b(i)),
+  };
+}
+
+// Botones de los menús: se mueve el foco con la cruceta o la palanca y se pulsa con A
+function botonesDeMenu() {
+  const m = document.getElementById('mensaje'), gar = document.getElementById('garaje');
+  const cont = m && m.style.display !== 'none' ? m : gar && gar.style.display !== 'none' ? gar : null;
+  return cont ? [...cont.querySelectorAll('button')].filter(x => !x.disabled) : [];
+}
+
+function moverFoco(paso) {
+  const bs = botonesDeMenu();
+  if (!bs.length) return;
+  const i = bs.indexOf(document.activeElement);
+  const sig = bs[(i + paso + bs.length) % bs.length];
+  sig.focus();
+}
+
+function sondearMando() {
+  const m = leerMando();
+  if (m) {
+    const bs = botonesDeMenu();
+    const enMenu = bs.length > 0;
+    const sube = i => m.botones[i] && !mandoPrevio[i];
+    if (enMenu) {
+      if (sube(12) || sube(14)) moverFoco(-1);
+      if (sube(13) || sube(15)) moverFoco(1);
+      if (sube(0) && document.activeElement && bs.includes(document.activeElement)) document.activeElement.click();
+      else if (sube(0)) bs[0].focus();
+      if (sube(1)) { const v = bs[bs.length - 1]; if (v && /Volver|Back|返回|Tornar/.test(v.textContent)) v.click(); }
+    } else {
+      if (sube(2)) oyentes.forEach(f => f('KeyE'));
+      if (sube(9)) oyentes.forEach(f => f('Escape'));
+      if (sube(3) && typeof KeyboardEvent !== 'undefined') { dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' })); dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyC' })); }
+    }
+    if (enMenu && sube(9) && document.body.classList.contains('mensaje')) oyentes.forEach(f => f('Escape')); // Start también cierra la pausa
+    mandoPrevio = m.botones;
+  }
+  requestAnimationFrame(sondearMando);
+}
+
+if (typeof addEventListener === 'function') addEventListener('gamepadconnected', () => {
+  if (mandoSondeando) return;
+  mandoSondeando = true;
+  sondearMando();
+});
+
 function leerControles() {
   const k = (...c) => c.some(x => teclas.has(x));
-  return {
+  const t = {
     up: k('ArrowUp', 'KeyW'),
     down: k('ArrowDown', 'KeyS'),
     steer: (k('ArrowRight', 'KeyD') ? 1 : 0) - (k('ArrowLeft', 'KeyA') ? 1 : 0),
     turbo: k('Space'),
   };
+  const m = leerMando();
+  if (!m) return t;
+  return { up: t.up || m.up, down: t.down || m.down, steer: t.steer || m.steer, turbo: t.turbo || m.turbo };
 }
 
 // ===== js/coche/coche.js =====
@@ -458,6 +542,7 @@ class Coche {
     this.mod = (COCHES[pers && pers.coche] || COCHES.equilibrado).mod; // lo que cambia el modelo de coche elegido (más rápido, más ágil...)
     this.carretera = null; // si hay carretera con curvas, el coche se dibuja sobre ella
     this.centrar = false;  // true en autopista: el coche se endereza solo
+    this.dano = 0;         // 0 a 1 (lo pone la carrera según lo guardado)
     this.energia = 1;      // barra de turbo (0 a 1)
     this.agotado = false;
     this.reiniciar(0, 0);
@@ -471,7 +556,8 @@ class Coche {
   actualizar(dt, inp) {
     inp = { steer: 0, ...inp }; // si falta algún mando (por ejemplo {}), cuenta como "sin pulsar"
     const B = this.aj, M = this.mod;
-    const A = { vMax: B.vMax * M.vel, vTurbo: B.vTurbo * M.vel, acel: B.acel * M.acel, freno: B.freno, marcha: B.marcha, giro: B.giro * M.giro };
+    const D = 1 - 0.25 * (this.dano || 0); // el daño frena el coche (0 = sin daño)
+    const A = { vMax: B.vMax * M.vel * D, vTurbo: B.vTurbo * M.vel * D, acel: B.acel * M.acel * D, freno: B.freno, marcha: B.marcha, giro: B.giro * M.giro };
 
     // Turbo: dura unos 3 s y tarda unos 8 s en recargarse
     if (this.agotado && this.energia > 0.25) this.agotado = false;
@@ -509,6 +595,7 @@ class Coche {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     this.vf = vf;
+    this.vs = vs; // deslizamiento lateral (para puntuar los derrapes)
     this.sincronizar();
   }
 
@@ -1633,7 +1720,31 @@ const FILAS_IDIOMA = [
 ["El botón 🌐 de arriba a la derecha cambia el idioma.", "The 🌐 button at the top right changes the language.", "右上角的 🌐 按钮可以切换语言。", "El botó 🌐 de dalt a la dreta canvia l'idioma."],
 ["Practicar conduciendo", "Practise driving", "练习驾驶", "Practicar la conducció"],
 ["Guía del juego", "Game guide", "游戏指南", "Guia del joc"],
-["Elige qué quieres aprender", "Choose what you want to learn", "选择你想学习的内容", "Tria què vols aprendre"]
+["Elige qué quieres aprender", "Choose what you want to learn", "选择你想学习的内容", "Tria què vols aprendre"],
+["Derrapes", "Drifts", "漂移", "Derrapades"],
+["Carrera inversa", "Reverse race", "反向赛", "Cursa inversa"],
+["Misiones", "Missions", "任务", "Missions"],
+["90 segundos para sumar puntos derrapando en las curvas", "90 seconds to score points by drifting through corners", "90秒内在弯道漂移得分", "90 segons per sumar punts derrapant a les corbes"],
+["El circuito al revés, 3 vueltas contra 3 rivales", "The circuit backwards, 3 laps against 3 rivals", "赛道倒着跑,3圈,对手是3辆电脑赛车", "El circuit al revés, 3 voltes contra 3 rivals"],
+["Misiones de hoy", "Today's missions", "今日任务", "Missions d'avui"],
+["Misiones de la semana", "This week's missions", "本周任务", "Missions de la setmana"],
+["Termina {0} carreras", "Finish {0} races", "完成{0}场比赛", "Acaba {0} curses"],
+["Llega primero en {0} carrera", "Finish first in {0} race", "{0}场比赛中夺得第一", "Arriba primer en {0} cursa"],
+["Llega primero en {0} carreras", "Finish first in {0} races", "{0}场比赛中夺得第一", "Arriba primer en {0} curses"],
+["Recoge {0} monedas", "Collect {0} coins", "收集{0}枚金币", "Recull {0} monedes"],
+["Recoge {0} cajas amarillas", "Collect {0} yellow boxes", "收集{0}个黄色箱子", "Recull {0} caixes grogues"],
+["Usa el rayo {0} veces", "Use the lightning {0} times", "使用闪电{0}次", "Fes servir el llamp {0} vegades"],
+["Recorre {0} km", "Drive {0} km", "行驶{0}公里", "Recorre {0} km"],
+["Consigue {0} puntos de derrape", "Score {0} drift points", "获得{0}漂移分", "Aconsegueix {0} punts de derrapada"],
+["🎯 Misión cumplida · +{0} 🪙", "🎯 Mission complete · +{0} 🪙", "🎯 任务完成 · +{0} 🪙", "🎯 Missió complerta · +{0} 🪙"],
+["Has sumado {0} puntos de derrape", "You scored {0} drift points", "你获得了{0}漂移分", "Has sumat {0} punts de derrapada"],
+["Tu récord: {0} puntos", "Your record: {0} points", "你的纪录:{0}分", "El teu rècord: {0} punts"],
+["Récord {0}", "Record {0}", "纪录 {0}", "Rècord {0}"],
+["🔧 Daño del coche: {0}%", "🔧 Car damage: {0}%", "🔧 车辆损坏:{0}%", "🔧 Dany del cotxe: {0}%"],
+["🔧 Coche como nuevo", "🔧 Car as good as new", "🔧 车辆完好如新", "🔧 Cotxe com nou"],
+["Reparar (cuesta {0} 🪙)", "Repair (costs {0} 🪙)", "修理(需要{0} 🪙)", "Reparar (costa {0} 🪙)"],
+["Te faltan {0} 🪙 para repararlo (cuesta {1}). ¡Sigue corriendo!", "You need {0} more 🪙 to repair it (costs {1}). Keep racing!", "还差{0} 🪙才能修理(需要{1})。继续比赛吧!", "Et falten {0} 🪙 per reparar-lo (costa {1}). Segueix corrent!"],
+["¡Coche reparado! 🔧", "Car repaired! 🔧", "车辆已修好!🔧", "Cotxe reparat! 🔧"]
 ];
 
 // Palabras sueltas que se traducen aunque estén dentro de otra frase (nombres de circuitos, etc.)
@@ -2333,6 +2444,15 @@ function sumarMonedas(n) {
   return t.monedas;
 }
 
+// Gasta monedas: devuelve true si había suficientes
+function gastarMonedas(n) {
+  const t = leerTienda();
+  if (t.monedas < n) return false;
+  t.monedas -= n;
+  guardarTienda(t);
+  return true;
+}
+
 // 0 = gratis
 const precioDe = (clave, valor) => (PRECIOS[clave] && PRECIOS[clave][valor]) || 0;
 
@@ -2349,6 +2469,54 @@ function comprar(clave, valor) {
   t.comprados.push(clave + ':' + valor);
   guardarTienda(t);
   return { ok: true, falta: 0 };
+}
+
+// ===== js/coche/dano.js =====
+// Daños del coche: los choques lo abollan (se guarda en el navegador). Con daño va más lento hasta que lo reparas en el Garaje.
+
+const CLAVE_DANO = 'speedrush.dano';
+let memoriaDano = null;
+
+function leerDano() {
+  if (memoriaDano === null) {
+    try { memoriaDano = Math.max(0, Math.min(1, Number(JSON.parse(localStorage.getItem(CLAVE_DANO) || '0')) || 0)); } catch (e) { memoriaDano = 0; }
+  }
+  return memoriaDano;
+}
+
+function guardarDano() {
+  try { localStorage.setItem(CLAVE_DANO, JSON.stringify(memoriaDano)); } catch (e) { /* sin guardado */ }
+}
+
+// Suma daño (de 0 a 1 en total) y devuelve el daño que hay ahora
+function sumarDano(n) {
+  memoriaDano = Math.max(0, Math.min(1, leerDano() + n));
+  guardarDano();
+  return memoriaDano;
+}
+
+function repararDano() { memoriaDano = 0; guardarDano(); }
+
+// Cuántas monedas cuesta dejarlo como nuevo (de 0 a 120)
+const costeReparacion = () => Math.round(leerDano() * 120);
+
+// Con el máximo daño pierdes un 25 % de velocidad y aceleración
+const factorDano = d => 1 - 0.25 * d;
+
+// Pone el coche 3D más oscuro y con abolladuras según el daño
+function pintarDano(modelo, d) {
+  if (!(d > 0.02)) return;
+  try {
+    const cuerpo = modelo.children[0];
+    if (cuerpo && cuerpo.material && cuerpo.material.color) cuerpo.material.color.multiplyScalar(1 - 0.5 * d);
+    const n = Math.round(d * 8);
+    for (let i = 0; i < n; i++) {
+      const a = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.25, 0.5), new THREE.MeshLambertMaterial({ color: 0x1a1a1a }));
+      a.position.set(((i * 37) % 9 - 4) * 0.2, 0.75 + (i % 2) * 0.1, ((i * 53) % 9 - 4) * 0.4);
+      a.rotation.set(i, i * 2, i * 3);
+      modelo.add(a);
+    }
+  } catch (e) { /* el dibujo del daño es solo adorno */ }
 }
 
 // ===== js/circuitos/pista.js =====
@@ -3000,11 +3168,16 @@ function comprobarLogros(d) {
   guardarLogros(d);
 }
 
+// Otros módulos (las misiones) quieren enterarse cuando algo se cuenta
+let alContarLogro = () => {};
+const ponerAlContar = f => { alContarLogro = f; };
+
 // Suma n a una cuenta ("carreras", "monedas"...)
 function contarLogro(stat, n = 1) {
   const d = leerLogros();
   d.stats[stat] = (d.stats[stat] || 0) + n;
   comprobarLogros(d);
+  alContarLogro();
 }
 
 // Anota algo distinto de lo que ya había (circuitos distintos, niveles distintos...): solo suma si es nuevo
@@ -3013,6 +3186,7 @@ function contarDistinto(stat, valor) {
   const lista = d.listas[stat] || (d.listas[stat] = []);
   if (!lista.includes(valor)) { lista.push(valor); d.stats[stat] = lista.length; }
   comprobarLogros(d);
+  alContarLogro();
 }
 
 // Cuentas de todo lo que se ha hecho (para el perfil)
@@ -3062,6 +3236,9 @@ function usarCoche(clave) {
   guardarPerfil();
 }
 
+// Metros recorridos en total (para las misiones)
+const metrosTotales = () => leerPerfil().metros;
+
 const TITULOS = ['Novato', 'Aprendiz', 'Piloto', 'Veterano', 'Experto', 'Maestro', 'Leyenda'];
 
 // Todo lo que enseña la pantalla de perfil
@@ -3080,6 +3257,113 @@ function datosPerfil() {
   };
 }
 
+// ===== js/ui/misiones.js =====
+// Misiones diarias y semanales: 3 de cada, se renuevan solas (cada día y cada lunes) y dan monedas al cumplirlas.
+// El progreso es lo que has hecho desde que empezó la misión (se compara con las cuentas de los logros).
+
+const CLAVE_MISIONES = 'speedrush.misiones';
+let memoriaMisiones = null;
+
+// stat = lo que se cuenta · meta = cuántas veces · premio = monedas
+const MISIONES_DIA = [
+  { id: 'd1', texto: 'Termina {0} carreras', stat: 'carreras', meta: 2, premio: 20 },
+  { id: 'd2', texto: 'Termina {0} carreras', stat: 'carreras', meta: 4, premio: 35 },
+  { id: 'd3', texto: 'Llega primero en {0} carrera', stat: 'primeros', meta: 1, premio: 30 },
+  { id: 'd4', texto: 'Recoge {0} monedas', stat: 'monedas', meta: 30, premio: 25 },
+  { id: 'd5', texto: 'Recoge {0} cajas amarillas', stat: 'cajas', meta: 5, premio: 20 },
+  { id: 'd6', texto: 'Usa el rayo {0} veces', stat: 'rayos', meta: 2, premio: 25 },
+  { id: 'd7', texto: 'Recorre {0} km', stat: 'km', meta: 5, premio: 25 },
+  { id: 'd8', texto: 'Consigue {0} puntos de derrape', stat: 'derrapes', meta: 1000, premio: 30 },
+];
+const MISIONES_SEMANA = [
+  { id: 's1', texto: 'Termina {0} carreras', stat: 'carreras', meta: 12, premio: 90 },
+  { id: 's2', texto: 'Llega primero en {0} carreras', stat: 'primeros', meta: 4, premio: 110 },
+  { id: 's3', texto: 'Recoge {0} monedas', stat: 'monedas', meta: 200, premio: 100 },
+  { id: 's4', texto: 'Recoge {0} cajas amarillas', stat: 'cajas', meta: 25, premio: 80 },
+  { id: 's5', texto: 'Usa el rayo {0} veces', stat: 'rayos', meta: 8, premio: 80 },
+  { id: 's6', texto: 'Recorre {0} km', stat: 'km', meta: 40, premio: 100 },
+  { id: 's7', texto: 'Consigue {0} puntos de derrape', stat: 'derrapes', meta: 6000, premio: 110 },
+];
+
+const pad = n => String(n).padStart(2, '0');
+function claveDia(f = new Date()) { return f.getFullYear() + '-' + pad(f.getMonth() + 1) + '-' + pad(f.getDate()); }
+// Semana que empieza en lunes (se usa la fecha del lunes como nombre)
+function claveSemana(f = new Date()) {
+  const l = new Date(f.getFullYear(), f.getMonth(), f.getDate());
+  l.setDate(l.getDate() - ((l.getDay() + 6) % 7));
+  return 'sem-' + claveDia(l);
+}
+
+function semillaDe(texto) {
+  let h = 7;
+  for (const ch of texto) h = (h * 31 + ch.charCodeAt(0)) % 1000003;
+  return h;
+}
+
+// Elige 3 misiones distintas de la lista, siempre las mismas para la misma clave (día o semana)
+function elegirMisiones(lista, clave, cuantas = 3) {
+  let s = semillaDe(clave);
+  const resto = [...lista], elegidas = [];
+  while (elegidas.length < cuantas && resto.length) {
+    s = (s * 1103515245 + 12345) % 2147483648;
+    elegidas.push(resto.splice(s % resto.length, 1)[0]);
+  }
+  return elegidas;
+}
+
+// Todo lo que se cuenta (los km salen del perfil)
+function cuentas() {
+  const s = estadisticasLogros();
+  return { carreras: s.carreras || 0, primeros: s.primeros || 0, monedas: s.monedas || 0, cajas: s.cajas || 0, rayos: s.rayos || 0, derrapes: s.derrapes || 0, km: metrosTotales() / 1000 };
+}
+
+function leerMisiones() {
+  if (memoriaMisiones) return memoriaMisiones;
+  try { memoriaMisiones = JSON.parse(localStorage.getItem(CLAVE_MISIONES) || '{}') || {}; } catch (e) { memoriaMisiones = {}; }
+  return memoriaMisiones;
+}
+
+function guardarMisiones() {
+  try { localStorage.setItem(CLAVE_MISIONES, JSON.stringify(memoriaMisiones)); } catch (e) { /* sin guardado */ }
+}
+
+// Prepara el periodo ("dia" o "semana"): si es uno nuevo, se apunta desde dónde se empieza a contar
+function periodo(tipo, clave) {
+  const m = leerMisiones();
+  if (!m[tipo] || m[tipo].clave !== clave) { m[tipo] = { clave, base: cuentas(), hechas: {} }; guardarMisiones(); }
+  return m[tipo];
+}
+
+// Las misiones de ahora, con su progreso
+function estadoMisiones(f = new Date()) {
+  const c = cuentas();
+  const grupo = (tipo, lista, clave) => {
+    const p = periodo(tipo, clave);
+    return elegirMisiones(lista, clave).map(ms => ({
+      ...ms, actual: Math.min(ms.meta, Math.max(0, Math.floor((c[ms.stat] - (p.base[ms.stat] || 0)) * 10) / 10)), hecha: !!p.hechas[ms.id],
+    }));
+  };
+  return { dia: grupo('dia', MISIONES_DIA, claveDia(f)), semana: grupo('semana', MISIONES_SEMANA, claveSemana(f)) };
+}
+
+// Mira si se ha cumplido alguna misión: da las monedas y avisa
+function comprobarMisiones() {
+  const est = estadoMisiones(), m = leerMisiones();
+  let monedas = 0;
+  for (const [tipo, lista] of [['dia', est.dia], ['semana', est.semana]]) {
+    for (const ms of lista) {
+      if (ms.hecha || ms.actual < ms.meta) continue;
+      m[tipo].hechas[ms.id] = true;
+      monedas = sumarMonedas(ms.premio);
+      mostrarAlerta('🎯 Misión cumplida · +' + ms.premio + ' 🪙', 4000);
+      sonido.victoria();
+    }
+  }
+  if (monedas) { mostrarMonedas(monedas); guardarMisiones(); }
+}
+
+ponerAlContar(comprobarMisiones);
+
 // ===== js/ui/guia.js =====
 // Guía del tutorial: cómo se juega, cómo entrar a multijugador, jugar con la IA... (se genera con idioma/guia_gen.py)
 const GUIA = {
@@ -3089,6 +3373,8 @@ const GUIA = {
     "Recoge las cajas amarillas y pulsa E para usar el objeto: escudo, turbo extra o rayo.",
     "Recoge monedas 🪙: con ellas compras coches y piezas nuevas en el Garaje.",
     "C cambia la cámara, M quita el sonido y ESC pone pausa.",
+    "Mando (gamepad): conéctalo y úsalo. Stick o cruceta = girar, RT = acelerar, LT o B = frenar, A = turbo, X = objeto, Y = cámara, Start = pausa. En los menús, cruceta + A.",
+    "Si te chocas, el coche se daña y va más lento. Repáralo en el Garaje con monedas.",
     "En un circuito con vueltas gana quien acaba todas las vueltas primero. En punta a punta, quien llega antes a la meta.",
   ] },
   solitario: { titulo: "Solitario", lineas: [
@@ -3124,6 +3410,9 @@ const GUIA = {
     "Reto de monedas: 60 segundos para recoger las máximas monedas.",
     "Supervivencia: sin meta, cada vez caen más rocas.",
     "Carrera de turbo: turbo infinito y muchas rocas.",
+    "Derrapes: 90 segundos; cuanto más derrapas rápido y seguido, más puntos.",
+    "Carrera inversa: el circuito al revés, contra 3 rivales.",
+    "Otros → Misiones: 3 misiones diarias y 3 semanales que dan monedas. Se renuevan solas.",
     "Campeonato: varias carreras seguidas con puntos. Desafío diario: un reto nuevo cada día.",
     "En una sala solo se pueden jugar Eliminación, Reto de monedas, Supervivencia y Carrera de turbo.",
   ] },
@@ -3165,6 +3454,8 @@ class Partida {
     this.cielo = cfg.noche ? new CieloNocturno(this.escena) : null;
 
     this.coche = new Coche(cfg.grip, pers);
+    this.coche.dano = leerDano();
+    pintarDano(this.coche.modelo, this.coche.dano);
     if (cfg.noche) ponerFarosCoche(this.coche.modelo);
     this.coche.centrar = true;
     this.coche.carretera = this.carretera;
@@ -3285,6 +3576,7 @@ class Partida {
   // ---------- Morir y reaparecer ----------
   destruirCoche() {
     const c = this.coche;
+    c.dano = sumarDano(0.1); // cada choque abolla el coche
     this.vidas--;
     this.poderes.perderEfectos();
     this.estado = 'muerto';
@@ -4081,6 +4373,41 @@ class Supervivencia {
   }
 }
 
+// ---------- Derrapes: 90 segundos; cuanto más derrapas rápido, más puntos ----------
+class Derrapes {
+  constructor(c) { this.c = c; this.limite = 90; this.puntos = 0; this.racha = 0; }
+
+  texto() {
+    const rec = leerMarca('derrapes:' + this.c.cfg.id);
+    return '🌀 ' + Math.floor(this.puntos) + (this.racha > 0.4 ? ' ×' + (1 + Math.min(4, Math.floor(this.racha / 1.5))) : '') + ' · ' + Math.max(0, Math.ceil(this.limite - this.c.tiempo)) + ' s' + (rec ? ' · Récord ' + rec : '');
+  }
+
+  actualizar(dt) {
+    const c = this.c;
+    if (c.estado === 'fin' || c.estado === 'pausa') return;
+    const k = c.coche, lado = Math.abs(k.vs || 0);
+    if (c.estado === 'corriendo' && lado > 3 && (k.vf || 0) > 15) {
+      this.racha += dt;
+      this.puntos += lado * (k.vf / 20) * dt * 3 * (1 + Math.min(4, Math.floor(this.racha / 1.5)));
+    } else this.racha = 0;
+    if (c.tiempo < this.limite) return;
+    const n = Math.floor(this.puntos), clave = 'derrapes:' + c.cfg.id, previo = leerMarca(clave);
+    const record = previo === undefined || n > previo;
+    if (record) guardarMarca(clave, n);
+    sonido.victoria();
+    if (n >= 1500) contarDistinto('modos', 'derrapes');
+    contarLogro('derrapes', n);
+    acabarModo(c, '¡TIEMPO!', ['Has sumado ' + n + ' puntos de derrape', record ? '🏆 ¡Nuevo récord!' : 'Tu récord: ' + previo + ' puntos'], Math.min(40, Math.floor(n / 150)) + (record ? 10 : 0));
+  }
+}
+
+// ---------- Carrera inversa: el circuito al revés (la Carrera ya recibe la pista dada la vuelta) ----------
+class Inversa {
+  constructor(c) { this.c = c; }
+  actualizar() {}
+  alTerminar(pos) { if (pos === 1 && this.c.totalCoches() > 1) contarDistinto('modos', 'inversa'); }
+}
+
 // ---------- Carrera de turbo: turbo infinito y muchas rocas ----------
 class CarreraTurbo {
   constructor(c) { this.c = c; }
@@ -4163,7 +4490,7 @@ class Tutorial {
 }
 
 function crearModo(nombre, carrera, opciones) {
-  const clases = { eliminacion: Eliminacion, persecucion: Persecucion, monedas: RetoMonedas, supervivencia: Supervivencia, turbo: CarreraTurbo, campeonato: Campeonato, tutorial: Tutorial };
+  const clases = { eliminacion: Eliminacion, persecucion: Persecucion, monedas: RetoMonedas, supervivencia: Supervivencia, derrapes: Derrapes, inversa: Inversa, turbo: CarreraTurbo, campeonato: Campeonato, tutorial: Tutorial };
   return clases[nombre] ? new clases[nombre](carrera, opciones) : null;
 }
 
@@ -4246,6 +4573,10 @@ class Carrera {
     if (cfg.clima === 'lluvia' || cfg.clima === 'tormenta') sonido.lluvia(cfg.clima === 'tormenta' ? 0.12 : 0.07);
     this.cielo = cfg.noche ? new CieloNocturno(this.escena) : null;
     this.coche = new Coche(cfg.grip, pers);
+    this.usaDano = !red && !opciones.contrarreloj && opciones.modo !== 'tutorial'; // en salas, contrarreloj y tutorial no hay daños
+    this.tDano = 0;
+    this.avisoDano = 0;
+    if (this.usaDano) { this.coche.dano = leerDano(); pintarDano(this.coche.modelo, this.coche.dano); }
     this.escena.add(this.coche.modelo);
     if (cfg.noche) this.ponerFaros(this.coche.modelo); // de noche el coche lleva faros
     Object.assign(this.coche.aj, AJUSTES_CIRCUITO); // gira más y va algo más lento que en autopista
@@ -4346,6 +4677,17 @@ class Carrera {
     for (let i = 0; i < todos.length; i++) for (let j = i + 1; j < todos.length; j++) this.chocarCoches(todos[i], todos[j]);
   }
 
+  // El jugador sufre un golpe a "vel" m/s: abolla el coche (como mucho una vez cada medio segundo)
+  danar(vel, extra = 0) {
+    if (!this.usaDano || this.tDano > 0) return;
+    const n = extra || Math.max(0, Math.min(0.08, (vel - 4) / 60));
+    if (n <= 0) return;
+    this.tDano = 0.5;
+    const antes = this.coche.dano;
+    this.coche.dano = sumarDano(n);
+    if (Math.floor(this.coche.dano * 10) > Math.floor(antes * 10)) mostrarAlerta('🔧 Daño del coche: ' + Math.round(this.coche.dano * 100) + '% · repáralo en el Garaje', 2500);
+  }
+
   chocarCoches(a, b) {
     if (Math.abs(a.x - b.x) > 6 || Math.abs(a.z - b.z) > 6) return;
     for (const ka of [-1, 1]) for (const kb of [-1, 1]) { // cada coche son dos círculos
@@ -4353,7 +4695,7 @@ class Carrera {
       const dz = (a.z - Math.cos(a.yaw) * ka) - (b.z - Math.cos(b.yaw) * kb);
       const d = Math.hypot(dx, dz) || 0.01;
       if (d >= 2.2) continue;
-      if (a === this.coche || b === this.coche) sonido.golpe();
+      if (a === this.coche || b === this.coche) { sonido.golpe(); this.danar(Math.hypot(this.coche.vx, this.coche.vz) * 0.5); }
       const nx = dx / d, nz = dz / d, m = (2.2 - d) / 2;
       a.x += nx * m; a.z += nz * m; b.x -= nx * m; b.z -= nz * m;
       const vn = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz; // velocidad con la que se acercan
@@ -4417,6 +4759,7 @@ class Carrera {
       this.moverRivales(dt);
     }
     this.reloj += dt;
+    if (this.tDano > 0) this.tDano -= dt;
     if (this.red) this.actualizarRed(dt);
     this.grabarRepeticion(dt);
     if (this.estado === 'fin' && !this.botonRep) { this.botonRep = true; ponerBotonRepeticion('🎬 Ver repetición', () => this.empezarRepeticion()); }
@@ -4502,7 +4845,7 @@ class Carrera {
     const vn = c.vx * nx + c.vz * nz;
     if (vn * signo > 0) { c.vx -= 1.3 * vn * nx; c.vz -= 1.3 * vn * nz; }
     c.vx *= 0.97; c.vz *= 0.97;
-    if (c === this.coche && Math.abs(vn) > 2) sonido.golpe();
+    if (c === this.coche && Math.abs(vn) > 2) { sonido.golpe(); this.danar(Math.abs(vn) * 1.5); }
     const d = Math.atan2(Math.sin(P.yaw(i) - c.yaw), Math.cos(P.yaw(i) - c.yaw));
     c.yaw += d * 0.08; // así no te quedas pegado a la valla mirando hacia ella
     c.sincronizar();
@@ -4516,7 +4859,8 @@ class Carrera {
         const cx = c.x - Math.sin(c.yaw) * k, cz = c.z - Math.cos(c.yaw) * k;
         const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz) || 0.01, lim = 1.1 + o.r;
         if (d >= lim) continue;
-        if (jugador && Math.hypot(c.vx, c.vz) > V_CHOQUE) return this.morir(false); // golpe fuerte (los rivales solo rebotan)
+        if (jugador && Math.hypot(c.vx, c.vz) > V_CHOQUE) { this.danar(0, 0.1); return this.morir(false); } // golpe fuerte (los rivales solo rebotan)
+        if (jugador) this.danar(Math.hypot(c.vx, c.vz));
         const nx = dx / d, nz = dz / d;                                     // golpe suave: solo empuja
         c.x += nx * (lim - d); c.z += nz * (lim - d);
         const vn = c.vx * nx + c.vz * nz;
@@ -4601,6 +4945,7 @@ class Carrera {
 
   // ---------- Morir y revivir ----------
   morir(cae) {  // (antes se llamaba "destruir" y pisaba a la función que quita la escucha del teclado)
+    if (!cae) this.danar(0, 0.1);
     const c = this.coche;
     this.estado = 'muerto';
     sonido.choque();
@@ -4857,6 +5202,7 @@ class Garaje {
   reconstruir() {
     if (this.coche) this.escena.remove(this.coche);
     this.coche = crearModeloCoche(this.pers);
+    pintarDano(this.coche, leerDano()); // se ven las abolladuras
     this.escena.add(this.coche);
   }
 
@@ -4892,6 +5238,25 @@ class Garaje {
     const verSaldo = () => { saldo.textContent = T('🪙 ' + totalMonedas() + ' monedas'); };
     verSaldo();
     p.append(saldo, aviso);
+
+    // Daños: se ven en el coche y se reparan con monedas
+    const dano = el('div', 'saldo');
+    const reparar = el('button', 'ficha');
+    const verDano = () => {
+      const d = leerDano(), coste = costeReparacion();
+      dano.textContent = d > 0.02 ? T('🔧 Daño del coche: ' + Math.round(d * 100) + '%') : T('🔧 Coche como nuevo');
+      reparar.style.display = d > 0.02 ? '' : 'none';
+      reparar.textContent = T('Reparar (cuesta ' + coste + ' 🪙)');
+    };
+    reparar.onclick = () => {
+      const coste = costeReparacion();
+      if (!gastarMonedas(coste)) { aviso.textContent = T('Te faltan ' + (coste - totalMonedas()) + ' 🪙 para repararlo (cuesta ' + coste + '). ¡Sigue corriendo!'); return; }
+      repararDano();
+      aviso.textContent = T('¡Coche reparado! 🔧');
+      verDano(); verSaldo(); this.reconstruir();
+    };
+    verDano();
+    p.append(dano, reparar);
 
     p.append(el('label', '', 'Nombre del piloto'));
     const nombre = el('input');
@@ -5013,7 +5378,7 @@ function pantallaInicio() {
   cerrarSala();
   modoJuego = '';
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 29 · tutorial con guías</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 30 · mando, daños, misiones y más modos</p>', [
     { texto: 'Menú', alClick: menuLista },
   ]);
 }
@@ -5040,6 +5405,7 @@ function menuOtros() {
     { texto: 'Otros juegos', alClick: menuOtrosJuegos },
     { texto: 'Logros', alClick: menuLogros },
     { texto: 'Récords', alClick: menuRecords },
+    { texto: 'Misiones', alClick: menuMisiones },
     { texto: 'Perfil', alClick: menuPerfil },
     { texto: 'Tutorial', alClick: menuTutorial },
     { texto: 'Volver', alClick: menuLista },
@@ -5083,6 +5449,17 @@ function menuJuegosIA() {
     { texto: 'Campeonato', alClick: menuCampeonato },
     { texto: 'Desafío diario' + (leerMarca('diario:' + fechaDeHoy()) ? '  ✅' : ''), alClick: menuDiario },
     { texto: 'Volver', alClick: menuOtrosJuegos },
+  ]);
+}
+
+// ---------- Misiones diarias y semanales ----------
+function menuMisiones() {
+  comprobarMisiones();
+  const est = estadoMisiones();
+  const tabla = lista => '<table class="tabla" style="margin:0 auto">' + lista.map(m =>
+    `<tr><td style="text-align:left">${m.texto.replace('{0}', m.meta).replace('1 carreras', '1 carrera')}</td><td style="text-align:right">${m.hecha ? '✅' : Math.floor(m.actual) + '/' + m.meta + ' · +' + m.premio + ' 🪙'}</td></tr>`).join('') + '</table>';
+  mostrarMensaje('<h1>Misiones</h1><p>Misiones de hoy</p>' + tabla(est.dia) + '<p>Misiones de la semana</p>' + tabla(est.semana), [
+    { texto: 'Volver', alClick: menuOtros },
   ]);
 }
 
@@ -5275,6 +5652,8 @@ const MODOS = {
   persecucion: { nombre: 'Persecución', texto: 'Alcanza al coche que huye antes de 90 segundos. ¡Usa el turbo!', formatos: ['vueltas'], rivales: 1 },
   monedas: { nombre: 'Reto de monedas', texto: '60 segundos para recoger todas las monedas que puedas', formatos: ['vueltas'], rivales: 0 },
   supervivencia: { nombre: 'Supervivencia', texto: 'Sin meta: cada vez caen más rocas. Tienes 3 vidas', formatos: ['vueltas'], rivales: 0 },
+  derrapes: { nombre: 'Derrapes', texto: '90 segundos para sumar puntos derrapando en las curvas', formatos: ['vueltas'], rivales: 0 },
+  inversa: { nombre: 'Carrera inversa', texto: 'El circuito al revés, 3 vueltas contra 3 rivales', formatos: ['vueltas'], rivales: 3 },
   turbo: { nombre: 'Carrera de turbo', texto: 'Turbo infinito, muchas rocas y 3 rivales', formatos: ['vueltas', 'punto'], rivales: 3 },
 };
 
@@ -5295,8 +5674,9 @@ function jugarModo() {
   pararJuego();
   poner('juego', 'carrera');
   const base = CIRCUITOS[circuito], m = MODOS[modoJuego];
-  const sinMeta = ['eliminacion', 'persecucion', 'monedas', 'supervivencia'].includes(modoJuego);
-  const cfg = sinMeta ? { ...base, vueltas: 999 } : base;
+  const sinMeta = ['eliminacion', 'persecucion', 'monedas', 'supervivencia', 'derrapes'].includes(modoJuego);
+  let cfg = sinMeta ? { ...base, vueltas: 999 } : base;
+  if (modoJuego === 'inversa') cfg = { ...base, puntos: [...base.puntos].reverse() }; // al revés
   const opc = modoJuego === 'contrarreloj' ? { contrarreloj: true } : { modo: modoJuego };
   if (modoJuego === 'persecucion') Object.assign(opc, { nombreRival: 'PRESA', slotJugador: 7 });
   carrera = new Carrera(cfg, camara, jugarModo, aElegirMapa, cargarPers(), m.rivales, null, opc);
@@ -5307,6 +5687,7 @@ function marcaRecord(c) {
   if (modoJuego === 'contrarreloj') { const t = tiempoRecord(c.id); return t === undefined ? '' : '  🏆 ' + formatoTiempo(t, 3); }
   if (modoJuego === 'monedas') { const n = leerMarca('monedas:' + c.id); return n === undefined ? '' : '  🏆 ' + n + ' 🪙'; }
   if (modoJuego === 'supervivencia') { const t = leerMarca('super:' + c.id); return t === undefined ? '' : '  🏆 ' + formatoTiempo(t); }
+  if (modoJuego === 'derrapes') { const n = leerMarca('derrapes:' + c.id); return n === undefined ? '' : '  🏆 ' + n; }
   return '';
 }
 

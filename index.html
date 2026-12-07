@@ -135,6 +135,40 @@ body:not([data-modo="juego"]) #repeticion-btn { display: none !important; }
 /* Foco visible para moverse por los menús con el mando */
 #mensaje button:focus-visible, #garaje button:focus-visible, #mensaje button:focus { outline: 3px solid #fff; outline-offset: 2px; }
 
+/* Garaje renovado: panel de cristal con pestañas, tarjetas de coche y barras de estadísticas */
+#garaje { background: rgba(12,17,28,.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-left: 1px solid rgba(255,255,255,.14); border-radius: 18px 0 0 18px; gap: 10px; }
+#garaje h2 { font-size: 28px; letter-spacing: 2px; text-transform: uppercase; }
+#garaje .saldo { display: inline-block; align-self: flex-start; background: rgba(255,210,63,.14); border: 1px solid rgba(255,210,63,.5); border-radius: 999px; padding: 4px 14px; font-size: 16px; }
+#garaje .pestanas { display: flex; gap: 6px; }
+#garaje .pestana { flex: 1; padding: 8px 4px; border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; background: rgba(255,255,255,.07); color: #cfd8e6; font-size: 13px; cursor: pointer; white-space: nowrap; }
+#garaje .pestana.activa { background: rgba(255,210,63,.18); border-bottom-color: #ffd23f; color: #fff; font-weight: bold; }
+#garaje .seccion { display: flex; flex-direction: column; gap: 8px; }
+#garaje .ficha { border-radius: 10px; background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.14); transition: transform .12s, border-color .12s; }
+#garaje .ficha:hover { transform: translateY(-1px); border-color: rgba(255,255,255,.4); }
+#garaje .ficha.sel { border-color: #ffd23f; background: rgba(255,210,63,.16); box-shadow: 0 0 10px rgba(255,210,63,.35); }
+#garaje .muestra { transition: transform .12s; }
+#garaje .muestra:hover { transform: scale(1.12); }
+#garaje .muestra.sel { box-shadow: 0 0 0 2px #0c111c, 0 0 0 4px #ffd23f; }
+#garaje .tarjetas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#garaje .tarjeta { padding: 10px 6px; font-size: 13px; text-align: center; }
+#garaje .estadisticas { display: flex; flex-direction: column; gap: 6px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 12px; padding: 10px 12px; }
+#garaje .estadisticas .descripcion { font-size: 12px; color: #cfd8e6; line-height: 1.4; margin-bottom: 2px; }
+#garaje .dato { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 8px; font-size: 13px; }
+#garaje .raya { height: 8px; border-radius: 4px; background: rgba(255,255,255,.14); overflow: hidden; }
+#garaje .relleno { height: 100%; border-radius: 4px; background: #ffd23f; transition: width .25s; }
+#garaje .volver { border-radius: 12px; }
+
+/* Móvil más fácil: zona de giro grande (se desliza el dedo), TURBO grande y acelerar solo */
+#giro { position: relative; align-self: flex-end; display: flex; justify-content: space-between; align-items: center; width: min(46vw, 340px); height: 104px; padding: 0 22px; box-sizing: border-box; border: 2px solid rgba(255,255,255,.8); border-radius: 56px; background: rgba(0,0,0,.35); color: rgba(255,255,255,.7); font-size: 30px; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+#giro i { position: absolute; left: calc(50% - 30px); top: calc(50% - 30px); width: 60px; height: 60px; border-radius: 50%; background: rgba(255,255,255,.55); border: 2px solid #fff; pointer-events: none; transition: transform .05s; }
+#tactil #bturbo { width: 96px; height: 96px; font-size: 15px; font-weight: bold; }
+body.auto-acel #bup { display: none; }
+@media (max-width: 700px) {
+  #giro { width: 52vw; height: 88px; padding: 0 14px; font-size: 24px; }
+  #giro i { width: 50px; height: 50px; left: calc(50% - 25px); top: calc(50% - 25px); }
+  #tactil #bturbo { width: 78px; height: 78px; font-size: 12px; }
+}
+
 #info { top: calc(14px + env(safe-area-inset-top, 0px)); }
 #progreso { top: calc(18px + env(safe-area-inset-top, 0px)); }
 
@@ -159,8 +193,8 @@ body:not([data-modo="juego"]) #repeticion-btn { display: none !important; }
   <div id="alerta"></div>
 </div>
 <div id="tactil">
-  <div class="grupo"><button data-tecla="ArrowLeft">◀</button><button data-tecla="ArrowRight">▶</button></div>
-  <div class="grupo"><button class="t" data-tecla="KeyE">OBJETO</button><button class="t" data-tecla="Space">TURBO</button><button data-tecla="ArrowDown">▼</button><button class="g" data-tecla="ArrowUp">▲</button></div>
+  <div id="giro"><span>◀</span><i id="giro-bola"></i><span>▶</span></div>
+  <div class="grupo"><button class="t" data-tecla="KeyE">OBJETO</button><button data-tecla="ArrowDown">▼</button><button class="t" id="bturbo" data-tecla="Space">TURBO</button><button class="g" id="bup" data-tecla="ArrowUp">▲</button></div>
   <button id="bpausa" data-tecla="Escape">⏸</button>
 </div>
 <div id="garaje"></div>
@@ -381,22 +415,6 @@ function crearAleron(tipo, color, z = 1.8) {
   return g;
 }
 
-// Medidas de cada modelo de coche: carrocería (ancho, alto, largo), cabina (ancho, alto, largo, z) y ruedas (x, z)
-const MEDIDAS_COCHE = {
-  equilibrado: { c: [2, 0.7, 4.2], cab: [1.7, 0.6, 2, -0.2], ruedas: [1, 1.4], atras: 1.8 },
-  veloz: { c: [1.9, 0.55, 4.7], cab: [1.45, 0.45, 1.7, 0.3], ruedas: [0.98, 1.6], atras: 2.0, morro: true },
-  agil: { c: [2, 0.8, 3.4], cab: [1.7, 0.75, 1.9, -0.1], ruedas: [1, 1.1], atras: 1.5 },
-  estable: { c: [2.4, 0.9, 4.4], cab: [2, 0.65, 2.1, -0.1], ruedas: [1.3, 1.45], atras: 1.9 },
-  super: { c: [2.1, 0.55, 4.6], cab: [1.6, 0.45, 1.5, 0.5], ruedas: [1.05, 1.55], atras: 2.0, morro: true },
-  hiper: { c: [2.2, 0.5, 4.7], cab: [1.5, 0.4, 1.4, 0.7], ruedas: [1.1, 1.6], atras: 2.1, morro: true, ala: true },
-  berlina: { c: [2, 0.75, 4.8], cab: [1.8, 0.7, 2.8, 0], ruedas: [1, 1.7], atras: 2.2 },
-  clasico: { c: [2, 0.6, 4], cab: [1.5, 0.7, 1.6, 0.2], ruedas: [1, 1.3], atras: 1.8 },
-  furgoneta: { c: [2.1, 1.4, 4.6], cab: [2, 0.55, 0.3, -2.2], ruedas: [1.05, 1.5], atras: 2.3 },
-  todoterreno: { c: [2.3, 1, 4.4], cab: [1.9, 0.7, 2.1, -0.1], ruedas: [1.3, 1.45], atras: 1.9, alza: 0.3 },
-  formula: { c: [1.2, 0.4, 4.6], cab: [0.7, 0.35, 0.9, 0.3], ruedas: [1.4, 1.6], atras: 2.2, morro: true, ala: true },
-  electrico: { c: [2, 0.65, 4.4], cab: [1.75, 0.55, 2.6, 0.1], ruedas: [1.02, 1.55], atras: 2.0, luz: true },
-};
-
 // ---------- Coches con carrocería de verdad: el perfil se dibuja como una curva y se "extruye" a lo ancho ----------
 // El frente está en la x positiva del dibujo (luego se gira para que mire hacia -z, como los demás coches).
 const PERFILES = {
@@ -419,13 +437,72 @@ const CRISTALES = {
   rayo: s => { s.moveTo(-1.3, 1.03); s.bezierCurveTo(-1.0, 1.2, -0.8, 1.38, -0.3, 1.4); s.bezierCurveTo(0.2, 1.42, 0.55, 1.27, 0.88, 1.06); s.lineTo(-1.3, 1.03); },
   cumbre: s => { s.moveTo(-1.95, 1.24); s.lineTo(-1.95, 1.56); s.lineTo(0.7, 1.56); s.bezierCurveTo(0.95, 1.56, 1.1, 1.42, 1.22, 1.22); s.lineTo(-1.95, 1.24); },
   cometa: s => { s.moveTo(-1.45, 1.0); s.bezierCurveTo(-1.0, 1.18, -0.7, 1.3, -0.2, 1.3); s.bezierCurveTo(0.2, 1.32, 0.5, 1.18, 0.78, 1.0); s.lineTo(-1.45, 1.0); },
+  furgoneta: s => { s.moveTo(0.85, 1.84); s.lineTo(1.0, 1.84); s.bezierCurveTo(1.2, 1.84, 1.3, 1.5, 1.38, 1.27); s.lineTo(0.85, 1.27); },
 };
-// largo del coche, ancho, ruedas (x, z), radio de las ruedas, alerón
+
+// Coches de carrocería "normal" (cabina + capó + maletero): el perfil sale de unos pocos números
+//  h = medio largo · yb = bajos · yt = altura del maletero · yh = altura del capó · yr = techo
+//  xr/dl = dónde empieza y cuánto mide la luneta trasera · xf/dw = dónde acaba y cuánto mide el parabrisas
+const FORMAS_COCHE = {
+  equilibrado: { h: 2.1, yb: 0.4, yt: 0.95, yh: 0.88, yr: 1.4, xr: -1.1, dl: 0.8, xf: 0.75, dw: 0.8 },
+  veloz: { h: 2.35, yb: 0.4, yt: 0.9, yh: 0.72, yr: 1.3, xr: -1.2, dl: 1.0, xf: 0.9, dw: 1.0 },
+  agil: { h: 1.75, yb: 0.4, yt: 1.05, yh: 0.95, yr: 1.55, xr: -0.9, dl: 0.35, xf: 0.6, dw: 0.45 },
+  estable: { h: 2.2, yb: 0.45, yt: 1.1, yh: 1.0, yr: 1.55, xr: -1.3, dl: 0.5, xf: 0.9, dw: 0.6 },
+  super: { h: 2.3, yb: 0.38, yt: 0.85, yh: 0.68, yr: 1.18, xr: -0.9, dl: 0.8, xf: 1.2, dw: 0.9 },
+  hiper: { h: 2.35, yb: 0.36, yt: 0.8, yh: 0.6, yr: 1.1, xr: -0.9, dl: 0.9, xf: 1.15, dw: 0.9 },
+  berlina: { h: 2.4, yb: 0.42, yt: 0.98, yh: 0.92, yr: 1.45, xr: -1.25, dl: 0.75, xf: 0.95, dw: 0.8 },
+  electrico: { h: 2.2, yb: 0.4, yt: 1.0, yh: 0.8, yr: 1.42, xr: -1.2, dl: 1.0, xf: 1.1, dw: 1.2 },
+  clasico: { h: 2.0, yb: 0.4, yt: 0.95, yh: 0.9, yr: 1.45, xr: -0.6, dl: 0.35, xf: 0.6, dw: 0.35 },
+};
+for (const k of Object.keys(FORMAS_COCHE)) {
+  const P = FORMAS_COCHE[k];
+  PERFILES[k] = s => {
+    s.moveTo(-P.h, P.yb); s.lineTo(-P.h, P.yt - 0.12); s.quadraticCurveTo(-P.h, P.yt, -P.h + 0.25, P.yt); s.lineTo(P.xr, P.yt);
+    s.bezierCurveTo(P.xr + P.dl * 0.45, P.yt, P.xr + P.dl * 0.5, P.yr, P.xr + P.dl, P.yr); s.lineTo(P.xf - P.dw, P.yr);
+    s.bezierCurveTo(P.xf - P.dw * 0.5, P.yr, P.xf - P.dw * 0.4, P.yh, P.xf, P.yh); s.lineTo(P.h - 0.2, P.yh - 0.04);
+    s.quadraticCurveTo(P.h, P.yh - 0.08, P.h, P.yh - 0.25); s.lineTo(P.h, P.yb); s.lineTo(-P.h, P.yb);
+  };
+  CRISTALES[k] = s => {
+    const i = 0.06;
+    s.moveTo(P.xr + 0.08, P.yt + 0.03); s.bezierCurveTo(P.xr + P.dl * 0.45, P.yt + 0.03, P.xr + P.dl * 0.5, P.yr - i, P.xr + P.dl, P.yr - i);
+    s.lineTo(P.xf - P.dw, P.yr - i); s.bezierCurveTo(P.xf - P.dw * 0.5, P.yr - i, P.xf - P.dw * 0.4, P.yh + 0.04, P.xf - 0.05, P.yh + 0.04); s.lineTo(P.xr + 0.08, P.yt + 0.03);
+  };
+}
+// Furgoneta: un gran cajón con una cabina corta delante
+PERFILES.furgoneta = s => {
+  s.moveTo(-2.3, 0.5); s.lineTo(-2.3, 1.95); s.lineTo(0.9, 1.95); s.bezierCurveTo(1.2, 1.95, 1.35, 1.5, 1.45, 1.25);
+  s.lineTo(2.1, 1.15); s.quadraticCurveTo(2.3, 1.12, 2.3, 0.9); s.lineTo(2.3, 0.5); s.lineTo(-2.3, 0.5);
+};
+// Fórmula 1: cuerpo estrecho, motor con airbox y morro largo; la cabina va abierta (se ve el casco)
+PERFILES.formula = s => {
+  s.moveTo(-2.2, 0.35); s.lineTo(-2.2, 0.75); s.bezierCurveTo(-1.6, 0.85, -1.2, 0.95, -0.95, 1.12); s.lineTo(-0.7, 1.12);
+  s.bezierCurveTo(-0.55, 0.95, -0.45, 0.8, -0.3, 0.72); s.lineTo(0.3, 0.7); s.bezierCurveTo(0.7, 0.68, 1.2, 0.6, 2.3, 0.47); s.lineTo(2.3, 0.35); s.lineTo(-2.2, 0.35);
+};
+
+// Medidas de cada coche: ancho · ruedas (x, z) · dónde va el alerón · extras
+//  h = medio largo (para los faros y el turbo) · escala = tamaño de las ruedas · alza = lo alto que va del suelo
 const REALISTAS = {
-  rayo: { ancho: 1.95, ruedas: [0.98, 1.45], atras: 2.0, ala: true, escala: 1 },
-  cumbre: { ancho: 2.2, ruedas: [1.1, 1.4], atras: 1.95, escala: 1.12, alza: 0.08, baca: true },
-  cometa: { ancho: 1.9, ruedas: [0.96, 1.5], atras: 2.0, escala: 1 },
+  rayo: { h: 2.2, ancho: 1.95, ruedas: [0.98, 1.45], atras: 2.0, ala: true, escala: 1, faro: 0.66, piloto: 0.8, espejo: 1.05 },
+  cumbre: { h: 2.2, ancho: 2.2, ruedas: [1.1, 1.4], atras: 1.95, escala: 1.12, alza: 0.08, baca: true, faro: 0.95, piloto: 1.2, espejo: 1.38 },
+  cometa: { h: 2.2, ancho: 1.9, ruedas: [0.96, 1.5], atras: 2.0, escala: 1, faro: 0.62, piloto: 0.78, espejo: 1.02 },
+  equilibrado: { ancho: 2, ruedas: [1, 1.4], atras: 1.8 },
+  veloz: { ancho: 1.9, ruedas: [0.98, 1.6], atras: 2.0, ala: false },
+  agil: { ancho: 2, ruedas: [1, 1.1], atras: 1.5 },
+  estable: { ancho: 2.4, ruedas: [1.3, 1.45], atras: 1.9 },
+  super: { ancho: 2.1, ruedas: [1.05, 1.55], atras: 2.0 },
+  hiper: { ancho: 2.2, ruedas: [1.1, 1.6], atras: 2.1, ala: true },
+  berlina: { ancho: 2, ruedas: [1, 1.7], atras: 2.2 },
+  electrico: { ancho: 2, ruedas: [1.02, 1.55], atras: 2.0, luz: true },
+  clasico: { ancho: 2, ruedas: [1, 1.3], atras: 1.8 },
+  furgoneta: { h: 2.3, ancho: 2.1, ruedas: [1.05, 1.5], atras: 2.3, faro: 0.8, piloto: 1.2, espejo: 1.55 },
+  todoterreno: { h: 2.2, ancho: 2.3, ruedas: [1.3, 1.45], atras: 1.9, escala: 1.2, alza: 0.2, baca: true, faro: 1.0, piloto: 1.25, espejo: 1.42, perfil: 'cumbre' },
+  formula: { h: 2.3, ancho: 1.15, ruedas: [1.4, 1.6], atras: 2.2, ala: true, casco: true, abierto: true, faro: 0.5, piloto: 0.6, espejo: 0 },
 };
+// los que salen de FORMAS_COCHE: faros, pilotos y retrovisores según su altura
+for (const k of Object.keys(FORMAS_COCHE)) {
+  const P = FORMAS_COCHE[k], R = REALISTAS[k];
+  Object.assign(R, { h: P.h, escala: 1, faro: P.yh - 0.22, piloto: P.yt - 0.17, espejo: P.yr - 0.4 });
+}
 
 // Una pieza con el perfil dibujado, extruida a lo ancho y con los bordes suavizados
 function extruir(dibujar, ancho, material, bisel = 0.09, escalaY = 1) {
@@ -446,47 +523,46 @@ function pintura(color, acabado) {
   return new THREE.MeshPhongMaterial({ color, shininess: 60, specular: 0x555555 });
 }
 
-// Pegatinas de pintura sobre la carrocería de formas simples (rayas por encima y franja en los lados)
-function pegatinas(g, tipo, color, alto, largo, ancho, y0) {
-  if (!tipo || tipo === 'ninguna') return;
-  const col = color === '#eeeeee' || color === '#ffd700' || color === '#fcbf49' ? 0x111111 : 0xffffff;
-  const m = mat_m(col);
-  if (tipo === 'rayas') g.add(caja_m(0.36, 0.03, largo, col, 0, y0 + alto + 0.02, 0));
-  if (tipo === 'doble') for (const x of [-0.25, 0.25]) g.add(caja_m(0.12, 0.03, largo, col, x, y0 + alto + 0.02, 0));
-  if (tipo === 'lateral') for (const lado of [-1, 1]) g.add(caja_m(0.03, 0.1, largo * 0.8, col, lado * (ancho / 2 + 0.02), y0 + alto * 0.55, 0));
-}
-
 // Coche con carrocería curva: cuerpo, cristales, faros, pilotos, retrovisores y ruedas
 function crearCocheRealista(p, R) {
   const g = new THREE.Group();
   const alza = R.alza || 0;
   const w = R.ancho;
-  const cuerpo = extruir(PERFILES[p.coche], w, pintura(p.carroceria, p.acabado));
+  const clave = R.perfil || (PERFILES[p.coche] ? p.coche : 'equilibrado');
+  const perfil = PERFILES[clave];
+  const cuerpo = extruir(perfil, w, pintura(p.carroceria, p.acabado));
   cuerpo.position.y = alza;
   g.add(cuerpo); // (tiene que ser el primer hijo: el daño lo oscurece)
-  const cristal = extruir(CRISTALES[p.coche], w + 0.05, new THREE.MeshPhongMaterial({ color: 0x1d3347, shininess: 160, specular: 0x99bbdd }), 0.02);
-  cristal.position.y = alza;
-  g.add(cristal);
-  const largo = 4.5;
-  const suelo = caja_m(w - 0.2, 0.2, largo - 0.4, 0x111111, 0, 0.42 + alza, 0); g.add(suelo);
-  const yFaro = p.coche === 'cumbre' ? 0.95 : 0.66;
+  if (!R.abierto) {
+    const cristal = extruir(CRISTALES[clave], w + 0.05, new THREE.MeshPhongMaterial({ color: 0x1d3347, shininess: 160, specular: 0x99bbdd }), 0.02);
+    cristal.position.y = alza;
+    g.add(cristal);
+  } else { // cabina abierta: se ve el casco del piloto
+    const casco = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), new THREE.MeshPhongMaterial({ color: 0xffd23f, shininess: 100 }));
+    casco.position.set(0, 0.98, 0.1);
+    g.add(casco);
+  }
+  const largo = R.h * 2;
+  if (!R.abierto) g.add(caja_m(w - 0.2, 0.2, largo - 0.4, 0x111111, 0, 0.42 + alza, 0));
+  const yFaro = R.faro;
   for (const lado of [-1, 1]) {
-    const faro = caja_m(0.5, 0.14, 0.06, 0xfff4c2, lado * (w / 2 - 0.4), yFaro + alza, -2.2);
+    const faro = caja_m(0.5, 0.14, 0.06, 0xfff4c2, lado * (w / 2 - 0.4), yFaro + alza, -R.h);
     faro.material = new THREE.MeshBasicMaterial({ color: 0xfff4c2 });
     g.add(faro);
-    const piloto = caja_m(0.5, 0.12, 0.06, 0xd01010, lado * (w / 2 - 0.4), (p.coche === 'cumbre' ? 1.2 : 0.8) + alza, 2.18);
+    const piloto = caja_m(0.5, 0.12, 0.06, 0xd01010, lado * (w / 2 - 0.4), R.piloto + alza, R.h - 0.02);
     piloto.material = new THREE.MeshBasicMaterial({ color: 0xff2020 });
     g.add(piloto);
-    g.add(caja_m(0.18, 0.1, 0.22, 0x111111, lado * (w / 2 + 0.1), (p.coche === 'cumbre' ? 1.38 : 1.05) + alza, -0.6)); // retrovisor
+    if (R.espejo) g.add(caja_m(0.18, 0.1, 0.22, 0x111111, lado * (w / 2 + 0.1), R.espejo + alza, -0.6)); // retrovisor
   }
-  g.add(caja_m(1.0, 0.12, 0.05, 0x111111, 0, yFaro - 0.1 + alza, -2.26)); // parrilla
+  g.add(caja_m(Math.min(1.0, w * 0.5), 0.12, 0.05, 0x111111, 0, yFaro - 0.1 + alza, -R.h - 0.06)); // parrilla
   if (R.baca) { for (const x of [-0.7, 0.7]) g.add(caja_m(0.05, 0.05, 2.2, 0x222222, x, 1.7 + alza, -0.3)); g.add(caja_m(1.6, 0.05, 0.05, 0x222222, 0, 1.7 + alza, -1.0), caja_m(1.6, 0.05, 0.05, 0x222222, 0, 1.7 + alza, 0.5)); }
+  if (R.luz) g.add(caja_m(Math.min(1.7, w - 0.2), 0.06, 0.05, 0xaaffff, 0, FORMAS_COCHE.electrico.yh - 0.05 + alza, -R.h - 0.08)); // franja de luz del eléctrico
   // pegatinas: sobre el techo y el capó, siguiendo la curva (se repite el perfil un poco más grande, en una banda estrecha)
   if (p.pegatina === 'rayas' || p.pegatina === 'doble') {
     const col = p.carroceria === '#eeeeee' || p.carroceria === '#ffd700' || p.carroceria === '#fcbf49' ? 0x111111 : 0xffffff;
     const bandas = p.pegatina === 'rayas' ? [[0, 0.34]] : [[-0.26, 0.12], [0.26, 0.12]];
     for (const [x, a] of bandas) {
-      const b = extruir(PERFILES[p.coche], a, mat_m(col), 0.005, 1.012);
+      const b = extruir(perfil, a, mat_m(col), 0.005, 1.012);
       b.position.set(x, alza, 0);
       g.add(b);
     }
@@ -503,35 +579,16 @@ function crearCocheRealista(p, R) {
     g.add(r);
   }
   const turbo = crearTurbo(p.turboColor, p.turboEstilo);
-  turbo.position.z = largo / 2 + 0.1;
+  turbo.position.z = R.h + 0.1;
   g.add(turbo, crearAleron(R.ala && p.aleron === 'ninguno' ? 'pequeno' : p.aleron, p.carroceria, R.atras));
   g.userData.llama = turbo;
   return g;
 }
 
 function crearModeloCoche(p = DEFECTO) {
-  if (REALISTAS[p.coche]) return crearCocheRealista(p, REALISTAS[p.coche]);
-  const F = MEDIDAS_COCHE[p.coche] || MEDIDAS_COCHE.equilibrado;
-  const g = new THREE.Group();
-  const alza = F.alza || 0; // el todoterreno va subido
-  g.add(caja_m(F.c[0], F.c[1], F.c[2], p.carroceria, 0, 0.35 + alza + F.c[1] / 2, 0));
-  g.add(caja_m(F.cab[0], F.cab[1], F.cab[2], 0x9ad7ff, 0, 0.7 + alza + F.c[1] / 2 + F.cab[1] / 2 - 0.2, F.cab[3]));
-  if (F.morro) g.add(caja_m(1.5, 0.2, 1.1, p.carroceria, 0, 0.5, -F.c[2] / 2 - 0.3)); // punta delantera del coche veloz
-  const x = F.ruedas[0] + (p.ruedaModelo === 'ancha' ? 0.05 : p.ruedaModelo === 'gigantes' ? 0.15 : 0);
-  const yRueda = p.ruedaModelo === 'gigantes' ? 0.62 : 0.4; // las ruedas grandes se apoyan en el suelo igualmente
-  for (const lado of [-1, 1]) for (const z of [-F.ruedas[1], F.ruedas[1]]) {
-    const r = crearRueda(p.ruedaModelo, p.ruedaColor);
-    r.position.set(lado * x, yRueda, z);
-    g.add(r);
-  }
-  pegatinas(g, p.pegatina, p.carroceria, F.c[1], F.c[2], F.c[0], 0.35 + alza);
-  if (F.luz) g.add(caja_m(1.7, 0.08, 0.05, 0xaaffff, 0, 0.8, -F.c[2] / 2 - 0.02)); // franja de luz delantera del eléctrico
-  const turbo = crearTurbo(p.turboColor, p.turboEstilo);
-  turbo.position.z = F.c[2] / 2;
-  g.add(turbo, crearAleron(F.ala && p.aleron === 'ninguno' ? 'pequeno' : p.aleron, p.carroceria, F.atras)); // el hiperdeportivo siempre lleva alerón
-  g.userData.llama = turbo;
-  return g;
+  return crearCocheRealista(p, REALISTAS[p.coche] || REALISTAS.equilibrado);
 }
+
 
 // ===== js/coche/controles.js =====
 // Lee el teclado: flechas o WASD para conducir, Espacio = turbo.
@@ -548,11 +605,81 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => teclas.delete(e.code));
 addEventListener('blur', () => teclas.clear());
 
+// ---------- Ajustes para el móvil: acelerar solo, girar inclinando el móvil, vibración ----------
+const CLAVE_MOVIL = 'speedrush.movil';
+const ES_TACTIL = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+let usoTactil = ES_TACTIL;   // se pone a true al tocar la pantalla y a false al usar el teclado
+let ajustesMovil = null;
+function leerAjustesMovil() {
+  if (!ajustesMovil) {
+    try { ajustesMovil = { auto: true, inclinar: false, vibrar: true, ...JSON.parse(localStorage.getItem(CLAVE_MOVIL) || '{}') }; }
+    catch (e) { ajustesMovil = { auto: true, inclinar: false, vibrar: true }; }
+  }
+  return ajustesMovil;
+}
+function guardarAjustesMovil(a) {
+  ajustesMovil = { ...leerAjustesMovil(), ...a };
+  try { localStorage.setItem(CLAVE_MOVIL, JSON.stringify(ajustesMovil)); } catch (e) { /* sin guardado */ }
+  pintarAjustesMovil();
+}
+// Con "acelerar solo" el botón verde ▲ sobra: se esconde
+function pintarAjustesMovil() {
+  if (typeof document === 'undefined' || !document.body || !document.body.classList) return;
+  document.body.classList.toggle('auto-acel', !!(usoTactil && leerAjustesMovil().auto));
+}
+const vibrar = ms => { try { if (leerAjustesMovil().vibrar && navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* no hay vibración */ } };
+
+// Inclinación: girar el móvil como un volante (en iPhone hay que pedir permiso al activarlo)
+let inclinacion = 0;
+let escuchandoInclinacion = false;
+function alInclinar(e) {
+  const horizontal = typeof innerWidth === 'number' && innerWidth > innerHeight;
+  const ang = (typeof screen !== 'undefined' && screen.orientation && screen.orientation.angle) || 0;
+  const g = horizontal ? (ang === 270 ? -e.beta : e.beta) : e.gamma;
+  inclinacion = Math.max(-1, Math.min(1, (Number(g) || 0) / 28));
+  if (Math.abs(inclinacion) < 0.1) inclinacion = 0;
+}
+async function activarInclinacion() {
+  if (typeof DeviceOrientationEvent === 'undefined') return false;
+  try {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function' && (await DeviceOrientationEvent.requestPermission()) !== 'granted') return false;
+  } catch (e) { return false; }
+  if (!escuchandoInclinacion) { addEventListener('deviceorientation', alInclinar); escuchandoInclinacion = true; }
+  return true;
+}
+if (typeof addEventListener === 'function') addEventListener('touchstart', () => { if (!usoTactil) { usoTactil = true; pintarAjustesMovil(); } }, { passive: true });
+if (typeof addEventListener === 'function') addEventListener('keydown', e => { if (usoTactil && e.isTrusted && BLOQUEADAS.includes(e.code)) { usoTactil = false; pintarAjustesMovil(); } });
+
+// Zona de giro: se desliza el dedo a izquierda o derecha (cuanto más lejos del centro, más giras)
+let giroTactil = 0;
+(function () {
+  const zona = typeof document !== 'undefined' && document.getElementById('giro');
+  if (!zona || !zona.addEventListener) return;
+  const bola = document.getElementById('giro-bola');
+  const mover = e => {
+    const r = zona.getBoundingClientRect();
+    const u = Math.max(-1, Math.min(1, ((e.clientX - r.left) / (r.width || 1) - 0.5) * 2.2));
+    giroTactil = Math.abs(u) < 0.12 ? 0 : u;
+    if (bola && bola.style) bola.style.transform = 'translateX(' + Math.round(u * (r.width / 2 - 30)) + 'px)';
+  };
+  const soltar = () => { giroTactil = 0; if (bola && bola.style) bola.style.transform = 'translateX(0)'; };
+  zona.addEventListener('pointerdown', e => { e.preventDefault(); try { zona.setPointerCapture(e.pointerId); } catch (x) { /* nada */ } mover(e); });
+  zona.addEventListener('pointermove', e => { if (e.buttons || e.pressure > 0) mover(e); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) zona.addEventListener(ev, soltar);
+})();
+pintarAjustesMovil();
+// Si ya tenías activada la inclinación: en Android se activa sola; en iPhone, con el primer toque (pide permiso)
+if (typeof addEventListener === 'function' && leerAjustesMovil().inclinar) {
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') activarInclinacion();
+  else addEventListener('touchend', () => activarInclinacion(), { once: true });
+}
+
 // Botones táctiles: hacen lo mismo que pulsar la tecla
 document.querySelectorAll('#tactil button').forEach(b => {
   const c = b.dataset.tecla;
   b.addEventListener('pointerdown', e => {
     e.preventDefault();
+    if (c === 'Space' || c === 'KeyE') vibrar(15);
     if (c === 'Escape' || c === 'KeyE') oyentes.forEach(f => f(c)); else teclas.add(c);
   });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => teclas.delete(c));
@@ -639,6 +766,11 @@ function leerControles() {
     steer: (k('ArrowRight', 'KeyD') ? 1 : 0) - (k('ArrowLeft', 'KeyA') ? 1 : 0),
     turbo: k('Space'),
   };
+  const aj = leerAjustesMovil();
+  if (usoTactil) { // en el móvil: girar con el dedo o inclinando, y acelerar solo (salvo al frenar)
+    t.steer = t.steer || giroTactil || (aj.inclinar ? inclinacion : 0);
+    if (aj.auto && !t.down) t.up = true;
+  }
   const m = leerMando();
   if (!m) return t;
   return { up: t.up || m.up, down: t.down || m.down, steer: t.steer || m.steer, turbo: t.turbo || m.turbo };
@@ -1900,7 +2032,27 @@ const FILAS_IDIOMA = [
 ["Aún no hay tiempos. Corre la Contrarreloj (Otros → Otros juegos) y aparecerán aquí.", "No times yet. Run the Time trial (More → More games) and they will show up here.", "还没有成绩。去跑计时赛(更多 → 更多玩法),成绩就会出现在这里。", "Encara no hi ha temps. Corre la Contrarellotge (Altres → Altres jocs) i apareixeran aquí."],
 ["Actualizar", "Refresh", "刷新", "Actualitzar"],
 ["Salir del grupo", "Leave the group", "退出小组", "Sortir del grup"],
-["Otros → Amigos: crea un grupo y comparte el código; veréis los mejores tiempos de la Contrarreloj de todos.", "More → Friends: create a group and share the code; you will all see each other's best Time trial times.", "更多 → 好友:创建小组并分享代码,大家都能看到彼此的计时赛最佳成绩。", "Altres → Amics: crea un grup i comparteix el codi; veureu els millors temps de la Contrarellotge de tothom."]
+["Otros → Amigos: crea un grupo y comparte el código; veréis los mejores tiempos de la Contrarreloj de todos.", "More → Friends: create a group and share the code; you will all see each other's best Time trial times.", "更多 → 好友:创建小组并分享代码,大家都能看到彼此的计时赛最佳成绩。", "Altres → Amics: crea un grup i comparteix el codi; veureu els millors temps de la Contrarellotge de tothom."],
+["Fondo", "Background", "背景", "Fons"],
+["Pon una foto tuya como fondo de los menús", "Use your own photo as the menu background", "用你自己的照片作为菜单背景", "Posa una foto teva com a fons dels menús"],
+["Ahora tienes una foto de fondo.", "You now have a background photo.", "你现在设置了背景照片。", "Ara tens una foto de fons."],
+["Ahora usas el fondo del garaje.", "You're using the garage background.", "你现在使用的是车库背景。", "Ara fas servir el fons del garatge."],
+["No se ve mientras juegas.", "It isn't shown while you play.", "游戏过程中不会显示。", "No es veu mentre jugues."],
+["Elegir foto", "Choose photo", "选择照片", "Triar foto"],
+["Quitar foto", "Remove photo", "移除照片", "Treure la foto"],
+["¡Foto puesta!", "Photo set!", "照片已设置!", "Foto posada!"],
+["Foto quitada.", "Photo removed.", "照片已移除。", "Foto treta."],
+["No se ha podido guardar esa foto. Prueba con otra.", "That photo couldn't be saved. Try another one.", "无法保存这张照片,请换一张试试。", "No s'ha pogut guardar aquesta foto. Prova'n una altra."],
+["Pintura", "Paint", "喷漆", "Pintura"],
+["Coche", "Car", "汽车", "Cotxe"],
+["Turbo", "Turbo", "涡轮", "Turbo"],
+["Controles", "Controls", "操控", "Controls"],
+["Para jugar más fácil en el móvil. Giras deslizando el dedo por la barra de la izquierda.", "To make playing on a phone easier. You steer by sliding your finger along the bar on the left.", "让手机上更好上手。在左边的滑条上滑动手指即可转向。", "Per jugar més fàcil al mòbil. Gires lliscant el dit per la barra de l'esquerra."],
+["Acelerar solo: {0}", "Auto-accelerate: {0}", "自动加速:{0}", "Accelerar sol: {0}"],
+["Girar inclinando el móvil: {0}", "Steer by tilting the phone: {0}", "倾斜手机转向:{0}", "Girar inclinant el mòbil: {0}"],
+["Vibración: {0}", "Vibration: {0}", "振动:{0}", "Vibració: {0}"],
+["✅ Sí", "✅ Yes", "✅ 是", "✅ Sí"],
+["⬜ No", "⬜ No", "⬜ 否", "⬜ No"]
 ];
 
 // Palabras sueltas que se traducen aunque estén dentro de otra frase (nombres de circuitos, etc.)
@@ -3526,6 +3678,7 @@ const GUIA = {
   como: { titulo: "Cómo se juega", lineas: [
     "Conduce con ↑ ↓ ← → o con W A S D. En el móvil usa los botones de la pantalla.",
     "ESPACIO = turbo. La barra azul de abajo se gasta y se recarga sola.",
+    "En el móvil: desliza el dedo por la barra de la izquierda para girar; el coche acelera solo. Lo puedes cambiar en Otros → Controles.",
     "Recoge las cajas amarillas y pulsa E para usar el objeto: escudo, turbo extra o rayo.",
     "Recoge monedas 🪙: con ellas compras coches y piezas nuevas en el Garaje.",
     "C cambia la cámara, M quita el sonido y ESC pone pausa.",
@@ -3581,6 +3734,7 @@ const GUIA = {
     "En el Garaje también puedes cambiar el acabado de la pintura (brillante, mate, metalizado, perlado) y poner pegatinas.",
     "Tras una carrera pulsa 🎬 para ver la repetición, y usa 📷 o la tecla C para cambiar de cámara.",
     "El botón 🌐 de arriba a la derecha cambia el idioma.",
+    "Menú → Fondo: elige una foto tuya como fondo de los menús (no se ve mientras juegas).",
   ] },
 };
 
@@ -5550,6 +5704,40 @@ const el = (tag, clase, texto) => {
   return e;
 };
 
+// ---------- Foto de fondo para los menús (se guarda en el navegador, ya reducida) ----------
+const CLAVE_FONDO = 'speedrush.fondo';
+const fondoLeer = () => { try { return localStorage.getItem(CLAVE_FONDO) || ''; } catch (e) { return ''; } };
+function fondoGuardar(url) {
+  try { if (url) localStorage.setItem(CLAVE_FONDO, url); else localStorage.removeItem(CLAVE_FONDO); return true; } catch (e) { return false; }
+}
+// Abre el selector de fotos; la reduce a 1600 px y la guarda. alTerminar(true/false)
+function fondoElegirFoto(alTerminar) {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    const lector = new FileReader();
+    lector.onerror = () => alTerminar(false);
+    lector.onload = () => {
+      const img = new Image();
+      img.onerror = () => alTerminar(false);
+      img.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * k));
+        c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        alTerminar(fondoGuardar(c.toDataURL('image/jpeg', 0.82)));
+      };
+      img.src = lector.result;
+    };
+    lector.readAsDataURL(f);
+  };
+  inp.click();
+}
+
 class Garaje {
   constructor(renderer) {
     this.escena = new THREE.Scene();
@@ -5561,6 +5749,16 @@ class Garaje {
     const peana = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.4, 0.3, 32), new THREE.MeshLambertMaterial({ color: 0x2d3748 }));
     peana.position.y = -0.15;
     this.escena.add(peana);
+    const aro = new THREE.Mesh(new THREE.TorusGeometry(4.3, 0.07, 8, 64), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
+    aro.rotation.x = Math.PI / 2;
+    aro.position.y = 0.02;
+    const aro2 = new THREE.Mesh(new THREE.TorusGeometry(3.3, 0.03, 8, 64), new THREE.MeshBasicMaterial({ color: 0x4aa3ff }));
+    aro2.rotation.x = Math.PI / 2;
+    aro2.position.y = 0.02;
+    this.escena.add(aro, aro2);
+    const luzAzul = new THREE.DirectionalLight(0x6aa8ff, 0.7);
+    luzAzul.position.set(-6, 4, -5);
+    this.escena.add(luzAzul);
 
     this.camara = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
     this.camara.position.set(0, 3.4, 9.5);
@@ -5569,6 +5767,8 @@ class Garaje {
     this.editando = false;
     this.arrastrando = false;
     this.coche = null;
+    this.fondoImg = null;
+    this.ponerFondo(fondoLeer());
 
     // Girar el coche arrastrando con el ratón o el dedo
     let x0 = 0;
@@ -5577,6 +5777,34 @@ class Garaje {
     addEventListener('pointermove', e => {
       if (this.arrastrando) { this.angulo += (e.clientX - x0) * 0.01; x0 = e.clientX; }
     });
+  }
+
+  // Foto de fondo (o el fondo de siempre si url está vacía). Solo se ve en los menús y el garaje, nunca jugando.
+  ponerFondo(url) {
+    this.fondoImg = null;
+    if (this.escena.background && this.escena.background.dispose && this.escena.background.isTexture) this.escena.background.dispose();
+    this.escena.background = new THREE.Color(0x1b2330);
+    if (!url || typeof Image === 'undefined') return;
+    const img = new Image();
+    img.onload = () => { this.fondoImg = img; this.ajustarFondo(); };
+    img.src = url;
+  }
+
+  // La foto se recorta para llenar la pantalla (sin deformarla) y se oscurece un poco para leer los menús
+  ajustarFondo() {
+    const img = this.fondoImg;
+    if (!img) return;
+    const k = Math.min(1, 1280 / Math.max(innerWidth, innerHeight));
+    const w = Math.max(2, Math.round(innerWidth * k)), h = Math.max(2, Math.round(innerHeight * k));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    const e = Math.max(w / img.width, h / img.height);
+    g.drawImage(img, (w - img.width * e) / 2, (h - img.height * e) / 2, img.width * e, img.height * e);
+    g.fillStyle = 'rgba(0,0,0,0.38)';
+    g.fillRect(0, 0, w, h);
+    if (this.escena.background && this.escena.background.isTexture) this.escena.background.dispose();
+    this.escena.background = new THREE.CanvasTexture(c);
   }
 
   mostrar(pers) { this.pers = pers; this.reconstruir(); }
@@ -5599,6 +5827,7 @@ class Garaje {
   // Al abrir el panel, el coche se desplaza para no quedar tapado
   redimensionar() {
     this.camara.aspect = innerWidth / innerHeight;
+    if (this.fondoImg) this.ajustarFondo();
     if (!this.editando) this.camara.clearViewOffset();
     else if (innerWidth > 700) this.camara.setViewOffset(innerWidth, innerHeight, 150, 0, innerWidth, innerHeight);
     else this.camara.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.2, innerWidth, innerHeight);
@@ -5640,22 +5869,46 @@ class Garaje {
     verDano();
     p.append(dano, reparar);
 
-    p.append(el('label', '', 'Nombre del piloto'));
+    // Pestañas: Coche · Pintura · Ruedas · Turbo (cada una enseña solo lo suyo)
+    const PESTANAS = [['coche', '🚗', 'Coche'], ['pintura', '🎨', 'Pintura'], ['ruedas', '⚙️', 'Ruedas'], ['turbo', '🔥', 'Turbo']];
+    const barra = el('div', 'pestanas');
+    const secciones = {};
+    const botonesPestana = {};
+    const verPestana = k => {
+      this.pestana = k;
+      for (const [id] of PESTANAS) {
+        secciones[id].style.display = id === k ? 'flex' : 'none';
+        botonesPestana[id].classList.toggle('activa', id === k);
+      }
+    };
+    for (const [id, icono, nombrePest] of PESTANAS) {
+      const b = el('button', 'pestana');
+      b.textContent = icono + ' ' + T(nombrePest);
+      b.onclick = () => verPestana(id);
+      botonesPestana[id] = b;
+      barra.append(b);
+      secciones[id] = el('div', 'seccion');
+    }
+    p.append(barra);
+    for (const [id] of PESTANAS) p.append(secciones[id]);
+    let destino = secciones.coche;
+
+    destino.append(el('label', '', 'Nombre del piloto'));
     const nombre = el('input');
     nombre.maxLength = 12;
     nombre.value = this.pers.nombre;
     nombre.oninput = () => { this.pers.nombre = nombre.value; guardarPers(this.pers); };
-    p.append(nombre);
+    destino.append(nombre);
 
     const marcar = () => p.querySelectorAll('button[data-clave]').forEach(b =>
       b.classList.toggle('sel', this.pers[b.dataset.clave] === b.dataset.v));
 
     const grupo = (titulo, clave, esColor) => {
-      p.append(el('label', '', titulo));
-      const fila = el('div', 'fila');
+      destino.append(el('label', '', titulo));
+      const fila = el('div', clave === 'coche' ? 'fila tarjetas' : 'fila');
       for (const v of OPCIONES[clave]) {
         const precio = precioDe(clave, v);
-        const b = el('button', esColor ? 'muestra' : 'ficha', esColor ? '' : ETIQUETAS[v]);
+        const b = el('button', esColor ? 'muestra' : clave === 'coche' ? 'ficha tarjeta' : 'ficha', esColor ? '' : ETIQUETAS[v]);
         if (esColor) b.style.background = v;
         b.dataset.clave = clave;
         b.dataset.v = v;
@@ -5680,28 +5933,40 @@ class Garaje {
         };
         fila.append(b);
       }
-      p.append(fila);
+      destino.append(fila);
     };
     grupo('Modelo de coche', 'coche', false);
-    const ficha = el('div', 'estadisticas'); // lo que da cada modelo
+    const ficha = el('div', 'estadisticas'); // lo que da cada modelo, en barras
     const verFicha = () => {
-      const C = COCHES[this.pers.coche] || COCHES.equilibrado, e = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+      const C = COCHES[this.pers.coche] || COCHES.equilibrado;
       ficha.innerHTML = '';
-      ficha.append(el('div', '', C.desc));
-      ['Velocidad', 'Aceleración', 'Giro', 'Agarre'].forEach((t, k) => ficha.append(el('div', '', T(t) + '  ' + e(C.pts[k]))));
+      ficha.append(el('div', 'descripcion', C.desc));
+      ['Velocidad', 'Aceleración', 'Giro', 'Agarre'].forEach((t, k) => {
+        const fila = el('div', 'dato');
+        const raya = el('div', 'raya');
+        const relleno = el('div', 'relleno');
+        relleno.style.width = (C.pts[k] * 20) + '%';
+        raya.append(relleno);
+        fila.append(el('span', '', t), raya);
+        ficha.append(fila);
+      });
     };
     verFicha();
-    p.append(ficha);
+    destino.append(ficha);
     p.querySelectorAll('button[data-clave="coche"]').forEach(b => b.addEventListener('click', verFicha));
+    destino = secciones.pintura;
     grupo('Color de la carrocería', 'carroceria', true);
+    grupo('Acabado de la pintura', 'acabado', false);
+    grupo('Pegatina', 'pegatina', false);
+    destino = secciones.ruedas;
     grupo('Ruedas', 'ruedaModelo', false);
     grupo('Color de las llantas', 'ruedaColor', true);
+    destino = secciones.turbo;
     grupo('Color del turbo', 'turboColor', true);
     grupo('Estilo del turbo', 'turboEstilo', false);
     grupo('Alerón', 'aleron', false);
-    grupo('Acabado de la pintura', 'acabado', false);
-    grupo('Pegatina', 'pegatina', false);
     marcar();
+    verPestana(this.pestana || 'coche');
 
     const salir = el('button', 'volver', 'Volver al menú');
     salir.onclick = () => {
@@ -5762,7 +6027,7 @@ function pantallaInicio() {
   cerrarSala();
   modoJuego = '';
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 31 · coches realistas, amigos y repetición</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 33 · móvil más fácil</p>', [
     { texto: 'Menú', alClick: menuLista },
   ]);
 }
@@ -5778,6 +6043,7 @@ function menuLista() {
     { texto: 'Multijugador', alClick: menuMultijugador },
     { texto: 'Garaje', alClick: abrirGaraje },
     { texto: 'Música', alClick: menuMusica },
+    { texto: 'Fondo', alClick: () => menuFondo() },
     { texto: 'Otros', alClick: menuOtros },
     { texto: 'Volver', alClick: pantallaInicio },
   ]);
@@ -5792,6 +6058,7 @@ function menuOtros() {
     { texto: 'Amigos', alClick: menuAmigos },
     { texto: 'Misiones', alClick: menuMisiones },
     { texto: 'Perfil', alClick: menuPerfil },
+    { texto: 'Controles', alClick: () => menuControles() },
     { texto: 'Tutorial', alClick: menuTutorial },
     { texto: 'Volver', alClick: menuLista },
   ]);
@@ -5985,6 +6252,32 @@ function menuRecords() {
     '<h2>Contrarreloj</h2>' + (filasContra ? '<table class="tabla">' + filasContra + '</table>' : '<p>Aún no tienes récords. Prueba la Contrarreloj en Otros juegos.</p>') +
     (otros ? '<h2>Otros juegos</h2><table class="tabla">' + otros + '</table>' : ''), [
     { texto: 'Volver', alClick: menuOtros },
+  ]);
+}
+
+// ---------- Controles del móvil ----------
+function menuControles() {
+  const a = leerAjustesMovil(), si = v => (v ? '✅ Sí' : '⬜ No');
+  mostrarMensaje('<h1>Controles</h1><p style="font-size:15px;opacity:.8">Para jugar más fácil en el móvil. Giras deslizando el dedo por la barra de la izquierda.</p>', [
+    { texto: 'Acelerar solo: ' + si(a.auto), alClick: () => { guardarAjustesMovil({ auto: !a.auto }); menuControles(); } },
+    { texto: 'Girar inclinando el móvil: ' + si(a.inclinar), alClick: async () => {
+      if (a.inclinar) { guardarAjustesMovil({ inclinar: false }); return menuControles(); }
+      const ok = await activarInclinacion();
+      guardarAjustesMovil({ inclinar: ok });
+      menuControles();
+    } },
+    { texto: 'Vibración: ' + si(a.vibrar), alClick: () => { guardarAjustesMovil({ vibrar: !a.vibrar }); menuControles(); } },
+    { texto: 'Volver', alClick: menuOtros },
+  ]);
+}
+
+// ---------- Foto de fondo para los menús ----------
+function menuFondo(aviso = '') {
+  const hay = !!fondoLeer();
+  mostrarMensaje('<h1>Fondo</h1><p>Pon una foto tuya como fondo de los menús</p><p style="font-size:15px;opacity:.75">' + (hay ? 'Ahora tienes una foto de fondo.' : 'Ahora usas el fondo del garaje.') + ' No se ve mientras juegas.</p>' + aviso, [
+    { texto: 'Elegir foto', alClick: () => fondoElegirFoto(ok => { if (ok) garaje.ponerFondo(fondoLeer()); menuFondo(ok ? '<p>¡Foto puesta!</p>' : '<p>No se ha podido guardar esa foto. Prueba con otra.</p>'); }) },
+    ...(hay ? [{ texto: 'Quitar foto', alClick: () => { fondoGuardar(''); garaje.ponerFondo(''); menuFondo('<p>Foto quitada.</p>'); } }] : []),
+    { texto: 'Volver', alClick: menuLista },
   ]);
 }
 

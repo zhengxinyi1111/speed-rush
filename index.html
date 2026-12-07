@@ -2393,7 +2393,7 @@ class Partida {
     mostrarMonedas(sumarMonedas(premio));
     mostrarMensaje(`<h1>GAME OVER</h1><p>Distancia: ${Math.round(-this.coche.z)} m</p><p>+${premio} 🪙 por la distancia</p>`, [
       { texto: 'Reintentar', alClick: () => this.reiniciar() },
-      { texto: 'Menú', alClick: () => this.salir() },
+      { texto: 'Elegir nivel', alClick: () => this.salir() },
     ]);
   }
 
@@ -2406,7 +2406,7 @@ class Partida {
     if (this.vidas === VIDAS) contarLogro('perfectos');
     const botones = [];
     if (this.siguiente) botones.push({ texto: 'Siguiente nivel', alClick: () => this.siguiente() });
-    botones.push({ texto: 'Reintentar', alClick: () => this.reiniciar() }, { texto: 'Menú', alClick: () => this.salir() });
+    botones.push({ texto: 'Reintentar', alClick: () => this.reiniciar() }, { texto: 'Elegir nivel', alClick: () => this.salir() });
     const record = r.record ? '🏆 ¡Nuevo récord!' : 'Mejor: ' + formatoTiempo(r.mejor, 3);
     mostrarMensaje(`<h1>¡META!</h1><p>Tiempo: ${formatoTiempo(this.tiempo, 3)}</p><p>${record}</p><p>+30 🪙 por llegar a meta</p>`, botones);
   }
@@ -2979,7 +2979,7 @@ function acabarModo(c, titulo, lineas, premio) {
   mostrarMonedas(sumarMonedas(premio));
   mostrarMensaje(`<h1>${titulo}</h1>` + lineas.map(l => `<p>${l}</p>`).join('') + `<p>+${premio} 🪙</p>`, [
     { texto: 'Otra vez', alClick: () => c.reiniciar() },
-    { texto: 'Menú', alClick: () => c.salir() },
+    { texto: 'Elegir circuito', alClick: () => c.salir() },
   ]);
 }
 
@@ -3349,7 +3349,7 @@ class Carrera {
       `<tr class="${f.propio ? 'yo' : ''}"><td>${i + 1}º</td><td>${escapar(f.nombre)}</td><td>${f.fin !== null ? formatoTiempo(f.fin, 3) : 'en carrera'}</td></tr>`).join('');
     mostrarMensaje(`<h1>¡Carrera terminada!</h1><p>+${this.premio} 🪙 por llegar a meta</p>${this.extra ? '<p>' + this.extra + '</p>' : ''}<table class="tabla"><tr><th>Pos</th><th>Piloto</th><th>Tiempo</th></tr>${filas}</table>`, [
       { texto: this.red ? 'Volver a la sala' : 'Otra carrera', alClick: () => this.reiniciar() },
-      { texto: this.red ? 'Salir de la sala' : 'Menú', alClick: () => this.salir() },
+      { texto: this.red ? 'Salir de la sala' : 'Elegir circuito', alClick: () => this.salir() },
     ]);
   }
 
@@ -3610,7 +3610,7 @@ class Carrera {
     mostrarMensaje(`<h1>¡META!</h1><p>Tiempo: ${formatoTiempo(this.tFinal, 3)}</p><p>${linea}</p><p>+${this.premio} 🪙</p>` +
       (nuevo ? '<p>La próxima vez correrás contra este fantasma</p>' : ''), [
       { texto: 'Intentar otra vez', alClick: () => this.reiniciar() },
-      { texto: 'Menú', alClick: () => this.salir() },
+      { texto: 'Elegir circuito', alClick: () => this.salir() },
     ]);
   }
 
@@ -3705,6 +3705,7 @@ class Carrera {
     if (!this.menuAbierto) return ocultarMensaje();
     mostrarMensaje('<h1>MENÚ</h1><p>La carrera sigue mientras tanto</p>', [
       { texto: 'Continuar', alClick: () => this.menuRed() },
+      { texto: 'Volver a la sala', alClick: () => this.reiniciar() }, // sigues en la sala y el anfitrión puede cambiar de circuito
       { texto: 'Salir de la sala', alClick: () => this.salir() },
     ]);
   }
@@ -3917,7 +3918,7 @@ function pantallaInicio() {
   cerrarSala();
   modoJuego = '';
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 18 · menú nuevo y otros juegos</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 19 · al salir vuelves a elegir el mapa</p>', [
     { texto: 'Menú', alClick: menuLista },
   ]);
 }
@@ -3971,7 +3972,7 @@ function menuRecords() {
   const prog = cargarProgreso(), records = todosLosRecords(), marcas = todasLasMarcas();
   const filaNivel = n => `<tr><td>${n.id} · ${n.nombre}</td><td>${prog.mejores[n.id] !== undefined ? '🏆 ' + formatoTiempo(prog.mejores[n.id], 3) : '—'}</td></tr>`;
   const filasContra = CIRCUITOS.filter(c => records[c.id] !== undefined)
-    .map(c => `<tr><td>${escapar(c.nombre)}${c.abierto ? ' (punto a punto)' : ''}</td><td>🏆 ${formatoTiempo(records[c.id], 3)}</td></tr>`).join('');
+    .map(c => `<tr><td>${escapar(c.nombre)}${c.abierto ? ' (punta a punta)' : ''}</td><td>🏆 ${formatoTiempo(records[c.id], 3)}</td></tr>`).join('');
   const nombreDe = id => { const c = CIRCUITOS.find(x => x.id === Number(id)); return c ? escapar(c.nombre) : id; };
   const otros = Object.keys(marcas).filter(k => k.startsWith('monedas:') || k.startsWith('super:')).map(k => {
     const [tipo, id] = k.split(':');
@@ -4022,6 +4023,14 @@ function ponerEnlace() {
   menuMusica('<p>Aparece un reproductor abajo a la izquierda: dale a ▶ y luego haz clic en el juego.</p>');
 }
 
+// Al salir de una partida se vuelve a donde se elige (nivel, circuito...), no al menú principal
+const aPantalla = menu => () => { pararJuego(); aMenu(); menu(); };
+const aNiveles = aPantalla(() => menuNiveles());
+const aCampeonato = aPantalla(() => menuCampeonato());
+const aDiario = aPantalla(() => menuDiario());
+const aElegirMapa = aPantalla(() => menuCircuitos(ultimaLista.abierto, ultimaLista.ia));
+let ultimaLista = { abierto: false, ia: false }; // la última lista de circuitos que se enseñó
+
 function menuNiveles() {
   const prog = cargarProgreso();
   const botones = NIVELES.map((n, i) => {
@@ -4045,7 +4054,7 @@ function iniciar() { // también es el "Reintentar"
   pararJuego();
   poner('juego');
   const hayOtro = nivel + 1 < NIVELES.length;
-  partida = new Partida(NIVELES[nivel], camara, iniciar, menuLista, cargarPers(),
+  partida = new Partida(NIVELES[nivel], camara, iniciar, aNiveles, cargarPers(),
     hayOtro ? () => { nivel++; iniciar(); } : null);
 }
 
@@ -4065,7 +4074,7 @@ function menuIA() {
   mostrarMensaje('<h1>Jugar con la IA</h1><p>Carrera contra coches del ordenador</p>', [
     { texto: 'Coches de la IA: ' + rivalesIA, alClick: () => { rivalesIA = rivalesIA % 7 + 1; menuIA(); } },
     { texto: 'Circuito con vueltas', alClick: () => menuCircuitos(false, true) },
-    { texto: 'Punto a punto', alClick: () => menuCircuitos(true, true) },
+    { texto: 'Punta a punta', alClick: () => menuCircuitos(true, true) },
     { texto: 'Volver', alClick: menuMultijugador },
   ]);
 }
@@ -4075,7 +4084,7 @@ function menuFormato() {
   mostrarMensaje('<h1>Formato de carrera</h1>', [
     { texto: 'Coches rivales: ' + rivales, alClick: () => { rivales = (rivales + 1) % 4; menuFormato(); } },
     { texto: 'Circuito con vueltas', alClick: () => menuCircuitos(false) },
-    { texto: 'Punto a punto', alClick: () => menuCircuitos(true) },
+    { texto: 'Punta a punta', alClick: () => menuCircuitos(true) },
     { texto: 'Volver', alClick: () => (sala ? menuEspera() : menuMultijugador()) },
   ]);
 }
@@ -4097,7 +4106,7 @@ function menuModo(clave) {
   if (m.formatos.length === 1) return menuCircuitos(false);
   mostrarMensaje('<h1>' + m.nombre + '</h1><p>' + m.texto + '</p>', [
     { texto: 'Circuito con vueltas', alClick: () => menuCircuitos(false) },
-    { texto: 'Punto a punto', alClick: () => menuCircuitos(true) },
+    { texto: 'Punta a punta', alClick: () => menuCircuitos(true) },
     { texto: 'Volver', alClick: menuOtrosJuegos },
   ]);
 }
@@ -4112,7 +4121,7 @@ function jugarModo() {
   const cfg = sinMeta ? { ...base, vueltas: 999 } : base;
   const opc = modoJuego === 'contrarreloj' ? { contrarreloj: true } : { modo: modoJuego };
   if (modoJuego === 'persecucion') Object.assign(opc, { nombreRival: 'PRESA', slotJugador: 7 });
-  carrera = new Carrera(cfg, camara, jugarModo, menuLista, cargarPers(), m.rivales, null, opc);
+  carrera = new Carrera(cfg, camara, jugarModo, aElegirMapa, cargarPers(), m.rivales, null, opc);
 }
 
 // 🏆 mejor marca guardada de un circuito (en el juego que se está eligiendo)
@@ -4146,7 +4155,7 @@ function jugarCampeonato() {
   poner('juego', 'carrera');
   const cfg = CIRCUITOS.find(c => c.base === PAISAJES_CAMPEONATO[campeonato.i] && c.dificultad === campeonato.dif);
   circuito = CIRCUITOS.indexOf(cfg);
-  carrera = new Carrera(cfg, camara, jugarCampeonato, menuLista, cargarPers(), 5, null,
+  carrera = new Carrera(cfg, camara, jugarCampeonato, aCampeonato, cargarPers(), 5, null,
     { modo: 'campeonato', numero: campeonato.i + 1, total: PAISAJES_CAMPEONATO.length, alFinal: finCarreraCampeonato });
 }
 
@@ -4164,7 +4173,7 @@ function finCarreraCampeonato(clasificacion) {
     mostrarMensaje('<h1>Carrera ' + (camp.i + 1) + ' de ' + n + '</h1>' + tablaPuntos() +
       '<p>Siguiente: ' + PAISAJES_CAMPEONATO[camp.i + 1] + '</p>', [
       { texto: 'Siguiente carrera', alClick: () => { camp.i++; jugarCampeonato(); } },
-      { texto: 'Abandonar', alClick: menuLista },
+      { texto: 'Abandonar', alClick: aCampeonato },
     ]);
     return;
   }
@@ -4200,7 +4209,7 @@ function jugarDiario() {
   poner('juego', 'carrera');
   const d = desafioDeHoy();
   circuito = CIRCUITOS.indexOf(d.cfg);
-  carrera = new Carrera(d.cfg, camara, jugarDiario, menuLista, cargarPers(), 5, null,
+  carrera = new Carrera(d.cfg, camara, jugarDiario, aDiario, cargarPers(), 5, null,
     { modo: d.turbo ? 'turbo' : null, diario: { fecha: d.fecha, premio: d.premio } });
 }
 
@@ -4211,8 +4220,9 @@ function volverDeCircuitos() {
 }
 
 function menuCircuitos(abierto, ia = false) {
+  ultimaLista = { abierto, ia };
   const rv = ia ? rivalesIA + (rivalesIA > 1 ? ' coches' : ' coche') + ' de la IA' : rivales ? rivales + (rivales > 1 ? ' rivales' : ' rival') + ' del ordenador (solo si estás solo en la sala)' : 'sin rivales del ordenador';
-  // Con vueltas: se elige el paisaje (se muestra el "Difícil" de cada uno) y después la dificultad. Punto a punto: directo.
+  // Con vueltas: se elige el paisaje (se muestra el "Difícil" de cada uno) y después la dificultad. Punta a punta: directo.
   const lista = CIRCUITOS.filter(c => !!c.abierto === abierto && (abierto || c.dificultad === 'Difícil'));
   mostrarMensaje('<h1>Elige circuito</h1><p>' + (abierto ? 'De la salida a la meta' : '3 vueltas') + ' · ' + (modoJuego ? MODOS[modoJuego].texto : rv) + '</p>', [
     ...lista.map((c, i) => ({
@@ -4256,7 +4266,7 @@ function jugarSinSala() {
   enEspera = false;
   pararJuego();
   poner('juego', 'carrera');
-  carrera = new Carrera(CIRCUITOS[circuito], camara, jugarSinSala, menuLista, cargarPers(), practica, null);
+  carrera = new Carrera(CIRCUITOS[circuito], camara, jugarSinSala, aElegirMapa, cargarPers(), practica, null);
 }
 
 // Qué hacer cuando la sala avisa de algo (se usa igual para el anfitrión y para los invitados)
@@ -4323,7 +4333,7 @@ function menuEspera() {
     const color = j.id === sala.yo ? '#ffd23f' : COLORES_MAPA[j.slot];
     return '<div' + (j.id === sala.yo ? ' class="yo"' : '') + '><span style="color:' + color + '">●</span> ' + escapar(j.pers.nombre) + etiqueta + '</div>';
   }).join('');
-  const formato = c.abierto ? 'punto a punto' : c.vueltas + ' vueltas';
+  const formato = c.abierto ? 'punta a punta' : c.vueltas + ' vueltas';
   const solo = sala.esAnfitrion && sala.jugadores.size === 1 && rivales
     ? '<p>Estás solo: saldrás con ' + rivales + (rivales > 1 ? ' coches' : ' coche') + ' del ordenador</p>' : '';
   const botones = sala.esAnfitrion

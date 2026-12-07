@@ -3457,7 +3457,7 @@ function menuPrincipal() {
   pararJuego();
   cerrarSala();
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 14 · circuitos nuevos también punto a punto</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 15 · menú punto a punto numerado 1 a 8</p>', [
     { texto: 'Solitario', alClick: menuNiveles },
     { texto: 'Multijugador', alClick: menuMultijugador },
     { texto: 'Garaje', alClick: abrirGaraje },
@@ -3566,8 +3566,8 @@ function menuCircuitos(abierto, ia = false) {
   // Con vueltas: se elige el paisaje (se muestra el "Difícil" de cada uno) y después la dificultad. Punto a punto: directo.
   const lista = CIRCUITOS.filter(c => !!c.abierto === abierto && (abierto || c.dificultad === 'Difícil'));
   mostrarMensaje('<h1>Elige circuito</h1><p>' + (abierto ? 'De la salida a la meta' : '3 vueltas') + ' · ' + rv + '</p>', [
-    ...lista.map(c => ({
-      texto: abierto ? c.id + ' · ' + c.nombre : c.base,
+    ...lista.map((c, i) => ({
+      texto: abierto ? (i + 1) + ' · ' + c.nombre : c.base,
       alClick: () => (abierto ? elegirCircuito(c, ia) : menuDificultad(c.base, ia)),
     })),
     { texto: 'Volver', alClick: ia ? menuIA : menuFormato },

@@ -769,6 +769,53 @@ class Nieve {
   }
 }
 
+// ===== js/ui/etiqueta.js =====
+// Cartel con el nombre que flota encima de un coche. Es un "sprite": siempre mira a la cámara.
+
+// Rectángulo con las esquinas redondeadas (se hace a mano porque roundRect no existe en navegadores antiguos)
+function rectRedondeado(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+// color = el del punto que lleva al lado del nombre (el mismo que en el minimapa)
+function crearEtiqueta(nombre, color) {
+  try {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = 384;
+    lienzo.height = 80;
+    const g = lienzo.getContext('2d');
+    let px = 38; // letra más pequeña si el nombre es largo, para que quepa
+    g.font = 'bold ' + px + 'px system-ui, sans-serif';
+    while (px > 18 && g.measureText(nombre).width > 270) { px -= 2; g.font = 'bold ' + px + 'px system-ui, sans-serif'; }
+    const ancho = Math.min(376, g.measureText(nombre).width + 76);
+    const x0 = (384 - ancho) / 2;
+    g.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    rectRedondeado(g, x0, 8, ancho, 64, 24);
+    g.fill();
+    g.fillStyle = color;                       // punto de color
+    g.beginPath();
+    g.arc(x0 + 30, 40, 11, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#ffffff';                   // nombre
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillText(nombre, x0 + 52, 42);
+
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(lienzo), transparent: true, depthWrite: false }));
+    sprite.scale.set(6, 1.25, 1);
+    sprite.position.y = 3.6; // por encima del alerón
+    return sprite;
+  } catch (e) {
+    return null; // si el navegador no puede dibujarlo, el coche va sin nombre y el juego sigue
+  }
+}
+
 // ===== js/circuitos/pista.js =====
 // Geometría de un circuito cerrado: puntos a lo largo de la pista, mallas 3D y consultas
 // ("¿dónde estoy respecto a la pista?"). El resto del juego solo usa estos métodos.
@@ -807,7 +854,7 @@ class Pista {
     for (const r of cfg.barrancos) for (let i = Math.floor(r.desde * n); i < Math.floor(r.hasta * n); i++) this.barr[i] = r.lado;
     this.cps = [0, 1, 2, 3, 4, 5].map(k => Math.floor(k * (this.cerrado ? n / 6 : (n - 1) / 5))); // puntos de control (el 0 es la meta)
     this.obstaculos = [];
-    if (!this.cerrado) this.cps[0] = 12; // en punto a punto la salida está unos metros dentro de la pista
+    if (!this.cerrado) this.cps[0] = 16; // en punto a punto la salida está unos metros dentro de la pista (detrás caben 8 coches)
   }
 
   // Punto de la pista más cercano. Con "desde" solo mira los vecinos (más rápido).
@@ -830,9 +877,12 @@ class Pista {
   yaw(i) { return Math.atan2(-this.tx[i], -this.tz[i]); } // giro que mira hacia delante
 
   // Casilla de la parrilla de salida (detrás de la meta): hasta 4 coches, dos por fila
+  // Parrilla de 8 coches, de dos en dos. Cada fila está unos metros más atrás siguiendo la forma de la pista
   salida(slot) {
-    const i = this.cps[0], [lat, atras] = [[-4, 0], [4, 6], [-4, 12], [4, 18]][slot];
-    return { lat, yaw: this.yaw(i), x: this.px[i] - this.tz[i] * lat - this.tx[i] * atras, z: this.pz[i] + this.tx[i] * lat - this.tz[i] * atras };
+    const [lat, atras] = [[-4, 0], [4, 6], [-4, 12], [4, 18], [-4, 24], [4, 30], [-4, 36], [4, 42]][slot];
+    const paso = Math.round(atras / (this.largo / this.n)); // cuántos puntos de pista hay que retroceder
+    const i = this.cerrado ? (this.cps[0] - paso + this.n) % this.n : Math.max(0, this.cps[0] - paso);
+    return { lat, yaw: this.yaw(i), x: this.px[i] - this.tz[i] * lat, z: this.pz[i] + this.tx[i] * lat };
   }
 
   // Avance con el que empieza un coche: en un circuito, detrás de la meta cuenta como negativo
@@ -1360,7 +1410,7 @@ class Rival {
 
 const PREFIJO = 'speedrush-';
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sin 0/O ni 1/I para no confundir al dictar el código
-const MAX_JUGADORES = 4;
+const MAX_JUGADORES = 8;
 const INTERVALO = 0.05;  // segundos entre envíos (20 por segundo)
 const T_ESPERA = 12000;  // ms que esperamos antes de decir "no se puede conectar"
 const MSG_RED = 'No se ha podido conectar. Algunas redes (como la wifi de un instituto) bloquean este tipo de conexión: prueba con otra red o con los datos del móvil.';
@@ -1478,9 +1528,9 @@ class Sala {
   admitir(c, pers) {
     if (this.jugadores.has(c.peer)) return;
     if (this.enCarrera) return this.rechazar(c, 'La carrera ya ha empezado. Espera a que termine.');
-    if (this.jugadores.size >= MAX_JUGADORES) return this.rechazar(c, 'La sala está llena (máximo 4 jugadores).');
+    if (this.jugadores.size >= MAX_JUGADORES) return this.rechazar(c, 'La sala está llena (máximo 8 jugadores).');
     const usados = [...this.jugadores.values()].map(j => j.slot);
-    const slot = [0, 1, 2, 3].find(s => !usados.includes(s)); // casilla de la parrilla
+    const slot = [0, 1, 2, 3, 4, 5, 6, 7].find(s => !usados.includes(s)); // casilla de la parrilla
     this.conns.set(c.peer, c);
     this.jugadores.set(c.peer, nuevoJugador(c.peer, limpiarPers(pers), slot));
     this.mandar(c, { ...this.mensajeSala(), yo: c.peer });
@@ -1617,6 +1667,9 @@ class Sala {
 // Coche de otro jugador (de otro ordenador). Guardamos las posiciones que llegan y lo dibujamos
 // un poquito "en el pasado", entre dos posiciones conocidas: así se mueve suave aunque lleguen pocos datos.
 
+// Color del punto de cada jugador en el minimapa (según su casilla de salida; el tuyo siempre es amarillo)
+const COLORES_MAPA = ['#d62828', '#2a6fdb', '#2fb85a', '#f77f00', '#8e44ad', '#2fb8e8', '#f06595', '#dddddd'];
+
 const RETARDO = 0.12;       // segundos de retraso al dibujarlo
 const MAX_EXTRAPOLAR = 0.25; // si no llegan datos, lo seguimos moviendo como mucho este tiempo
 const difAngulo = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -1625,8 +1678,10 @@ class Remoto {
   constructor(jug, pista) {
     this.id = jug.id;
     this.nombre = jug.pers.nombre;
-    this.color = jug.pers.carroceria;
+    this.color = COLORES_MAPA[jug.slot]; // así se distinguen aunque dos jugadores lleven el mismo color de coche
     this.modelo = crearModeloCoche(jug.pers);
+    const cartel = crearEtiqueta(this.nombre, this.color); // su nombre flota encima del coche
+    if (cartel) this.modelo.add(cartel);
     const s = pista.salida(jug.slot); // hasta que lleguen datos, está en su casilla de salida
     Object.assign(this, { x: s.x, z: s.z, yaw: s.yaw, vf: 0, turbo: 0, vis: 1, fin: null,
       acum: pista.acumInicial(pista.cercano(s.x, s.z)) });
@@ -1743,7 +1798,7 @@ class Carrera {
   destruir() { this.quitarOyente(); }
 
   crearRivales(n, slotJ, pers) {
-    const slots = [0, 1, 2, 3].filter(s => s !== slotJ);
+    const slots = [0, 1, 2, 3, 4, 5, 6, 7].filter(s => s !== slotJ);
     const colores = OPCIONES.carroceria.filter(c => c !== pers.carroceria);
     const pick = a => a[Math.floor(Math.random() * a.length)];
     return Array.from({ length: n }, (_, k) => {
@@ -1753,6 +1808,8 @@ class Carrera {
         turboColor: pick(OPCIONES.turboColor), turboEstilo: pick(OPCIONES.turboEstilo), aleron: pick(OPCIONES.aleron),
       };
       const r = new Rival(this.pista, this.cfg, p, slots[k], 0.86 + Math.random() * 0.09);
+      const cartel = crearEtiqueta(p.nombre, p.carroceria);
+      if (cartel) r.coche.modelo.add(cartel);
       this.escena.add(r.coche.modelo);
       return r;
     });
@@ -2368,7 +2425,9 @@ function menuEspera() {
   const c = CIRCUITOS.find(x => x.id === sala.circuito);
   const lista = [...sala.jugadores.values()].map(j => {
     const etiqueta = j.id === 'h' ? ' (anfitrión)' : (j.listo ? ' ✔ listo' : '');
-    return '<div' + (j.id === sala.yo ? ' class="yo"' : '') + '>● ' + escapar(j.pers.nombre) + etiqueta + '</div>';
+    // el círculo tiene el color con el que sale cada jugador en el minimapa (el tuyo sale en amarillo)
+    const color = j.id === sala.yo ? '#ffd23f' : COLORES_MAPA[j.slot];
+    return '<div' + (j.id === sala.yo ? ' class="yo"' : '') + '><span style="color:' + color + '">●</span> ' + escapar(j.pers.nombre) + etiqueta + '</div>';
   }).join('');
   const formato = c.abierto ? 'punto a punto' : c.vueltas + ' vueltas';
   const solo = sala.esAnfitrion && sala.jugadores.size === 1 && rivales
@@ -2379,7 +2438,7 @@ function menuEspera() {
   botones.push({ texto: 'Salir de la sala', alClick: menuPrincipal });
   mostrarMensaje(
     '<h1>Sala <span class="codigo">' + sala.codigo + '</span></h1>' +
-    (sala.esAnfitrion ? '<p>Pasa este código a tus amigos (máximo 4 jugadores)</p>' : '<p>Esperando a que el anfitrión empiece</p>') +
+    (sala.esAnfitrion ? '<p>Pasa este código a tus amigos (máximo 8 jugadores)</p>' : '<p>Esperando a que el anfitrión empiece</p>') +
     '<p>' + escapar(c.nombre) + ' · ' + formato + '</p><div class="jugadores">' + lista + '</div>' + solo, botones);
 }
 

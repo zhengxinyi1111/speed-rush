@@ -1517,10 +1517,10 @@ class Cajas {
 const MONEDA_RADIO = 2.6;   // a qué distancia del centro del coche se recoge
 
 // Monedas de un circuito: 6 filas de 5 monedas por vuelta (en punto a punto, entre la salida y la meta)
-function monedasDePista(P) {
+function monedasDePista(P, filas = 6) {
   const n = P.n, puntos = [];
-  for (let k = 0; k < 6; k++) {
-    const i0 = P.cerrado ? Math.floor(n * (k + 0.1) / 6) : Math.floor(60 + k * (n - 140) / 5);
+  for (let k = 0; k < filas; k++) {
+    const i0 = P.cerrado ? Math.floor(n * (k + 0.1) / filas) : Math.floor(60 + k * (n - 140) / (filas - 1));
     const lat = [-3.5, 0, 3.5][k % 3];
     for (let j = 0; j < 5; j++) {
       const i = P.cerrado ? (i0 + j * 3) % n : Math.min(n - 1, i0 + j * 3);
@@ -2139,6 +2139,10 @@ const LOGROS = [
   { id: 'fuego', nombre: 'Domador del fuego', texto: 'Termina un circuito de fuego', stat: 'fuego', meta: 1, premio: 20 },
   { id: 'record1', nombre: 'Contrarrelojista', texto: 'Consigue un récord en la contrarreloj', stat: 'records', meta: 1, premio: 15 },
   { id: 'record5', nombre: 'Cazarrécords', texto: 'Consigue 5 récords distintos en la contrarreloj', stat: 'records', meta: 5, premio: 50 },
+  { id: 'modos3', nombre: 'Probador', texto: 'Gana en 3 juegos distintos de "Otros juegos"', stat: 'modos', meta: 3, premio: 40 },
+  { id: 'modos8', nombre: 'Todoterreno', texto: 'Gana en los 8 juegos de "Otros juegos"', stat: 'modos', meta: 8, premio: 150 },
+  { id: 'diario1', nombre: 'Desafío superado', texto: 'Supera un desafío diario', stat: 'dias', meta: 1, premio: 25 },
+  { id: 'diario7', nombre: 'Constante', texto: 'Supera 7 desafíos diarios (en días distintos)', stat: 'dias', meta: 7, premio: 120 },
   { id: 'compra1', nombre: 'De compras', texto: 'Compra una pieza en la tienda del garaje', stat: 'compras', meta: 1, premio: 10 },
 ];
 
@@ -2934,6 +2938,241 @@ class Fantasma {
   }
 }
 
+// ===== js/circuitos/modos.js =====
+// Otros juegos: eliminación, persecución, reto de monedas, supervivencia, carrera de turbo y desafío diario.
+// Cada modo es un "ayudante" de la carrera: la Carrera le avisa en cada fotograma y él decide cuándo termina.
+
+// ---------- Marcas guardadas (mejor puntuación de cada reto, desafíos diarios hechos) ----------
+const CLAVE_MARCAS = 'speedrush.marcas';
+let memoriaMarcas = null;
+
+function leerMarcas() {
+  if (memoriaMarcas) return memoriaMarcas;
+  try { memoriaMarcas = JSON.parse(localStorage.getItem(CLAVE_MARCAS) || '{}') || {}; } catch (e) { memoriaMarcas = {}; }
+  return memoriaMarcas;
+}
+
+const leerMarca = clave => leerMarcas()[clave];
+const todasLasMarcas = () => leerMarcas();
+
+function guardarMarca(clave, valor) {
+  leerMarcas()[clave] = valor;
+  try { localStorage.setItem(CLAVE_MARCAS, JSON.stringify(memoriaMarcas)); } catch (e) { /* sin guardado */ }
+}
+
+// Fecha de hoy ("2026-12-07") y un número que depende de ella (el desafío es el mismo todo el día)
+function fechaDeHoy() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function numeroDelDia(fecha) {
+  let h = 7;
+  for (const ch of fecha) h = (h * 31 + ch.charCodeAt(0)) % 100003;
+  return h;
+}
+
+// Pantalla final de un modo: da las monedas y enseña el resultado
+function acabarModo(c, titulo, lineas, premio) {
+  c.estado = 'fin';
+  c.tFinal = c.tiempo;
+  c.premio = premio;
+  mostrarMonedas(sumarMonedas(premio));
+  mostrarMensaje(`<h1>${titulo}</h1>` + lineas.map(l => `<p>${l}</p>`).join('') + `<p>+${premio} 🪙</p>`, [
+    { texto: 'Otra vez', alClick: () => c.reiniciar() },
+    { texto: 'Menú', alClick: () => c.salir() },
+  ]);
+}
+
+// ---------- Eliminación: cada pocos segundos sale el último coche ----------
+class Eliminacion {
+  constructor(c) {
+    this.c = c;
+    this.t = 0;
+    this.sig = 20;       // en qué segundo sale el próximo
+    this.avisado = false;
+    this.fuera = 0;
+    this.total = c.rivales.length;
+  }
+
+  texto() {
+    return 'Quedan ' + (this.c.rivales.length + 1) + ' coches · sale el último en ' + Math.max(0, Math.ceil(this.sig - this.t)) + ' s';
+  }
+
+  actualizar(dt) {
+    const c = this.c;
+    if (c.estado === 'fin' || c.estado === 'pausa') return;
+    this.t += dt;
+    if (!this.avisado && this.sig - this.t <= 5) { this.avisado = true; mostrarAlerta('⚠ En 5 s sale el último coche', 3000); }
+    if (this.t < this.sig) return;
+    this.avisado = false;
+    this.sig += Math.max(12, 20 - 2 * this.fuera);
+    const lista = [{ yo: true, acum: c.acum }, ...c.rivales.map(r => ({ r, acum: r.acum }))].sort((a, b) => a.acum - b.acum);
+    const ultimo = lista[0];
+    if (ultimo.yo) {
+      sonido.derrota();
+      return acabarModo(c, 'ELIMINADO', ['Eras el último de la carrera', 'Has sobrevivido ' + this.fuera + ' eliminaciones'], 3 * this.fuera);
+    }
+    const r = ultimo.r;
+    c.piezas.explotar(r.coche.x, r.coche.z, 0, 0);
+    c.escena.remove(r.coche.modelo);
+    c.rivales = c.rivales.filter(x => x !== r);
+    this.fuera++;
+    sonido.choque();
+    mostrarAlerta('❌ Eliminado: ' + r.nombre, 2500);
+    if (!c.rivales.length) {
+      sonido.victoria();
+      contarDistinto('modos', 'eliminacion');
+      acabarModo(c, '¡GANASTE!', ['Eres el último coche en pie'], 20 + 10 * this.total);
+    }
+  }
+}
+
+// ---------- Persecución: alcanza al coche que huye antes de que se acabe el tiempo ----------
+class Persecucion {
+  constructor(c) {
+    this.c = c;
+    this.presa = c.rivales[0];
+    this.presa.habilidad = 0.97; // va casi a tope: hay que usar el turbo
+    this.limite = 90;
+  }
+
+  distancia() { return Math.hypot(this.c.coche.x - this.presa.coche.x, this.c.coche.z - this.presa.coche.z); }
+
+  texto() { return 'Presa a ' + Math.round(this.distancia()) + ' m · ' + Math.max(0, Math.ceil(this.limite - this.c.tiempo)) + ' s'; }
+
+  actualizar() {
+    const c = this.c;
+    if (c.estado === 'fin' || c.estado === 'pausa') return;
+    const restante = this.limite - c.tiempo;
+    if (c.estado === 'corriendo' && this.distancia() < 8) {
+      sonido.victoria();
+      contarDistinto('modos', 'persecucion');
+      acabarModo(c, '¡ALCANZADO!', ['Has pillado a la presa con ' + Math.ceil(restante) + ' s de sobra'], 30 + Math.floor(restante / 3));
+    } else if (restante <= 0) {
+      sonido.derrota();
+      acabarModo(c, 'SE ESCAPÓ', ['No la alcanzaste a tiempo'], 3);
+    }
+  }
+}
+
+// ---------- Reto de monedas: 60 segundos para recoger todas las que puedas ----------
+class RetoMonedas {
+  constructor(c) { this.c = c; this.limite = 60; }
+
+  cogidas() { return this.c.monedas.lista.filter(m => m.cogida).length; }
+
+  texto() { return '🪙 ' + this.cogidas() + ' · ' + Math.max(0, Math.ceil(this.limite - this.c.tiempo)) + ' s'; }
+
+  actualizar() {
+    const c = this.c;
+    if (c.estado === 'fin' || c.estado === 'pausa' || c.tiempo < this.limite) return;
+    const n = this.cogidas(), clave = 'monedas:' + c.cfg.id, previo = leerMarca(clave);
+    const record = previo === undefined || n > previo;
+    if (record) guardarMarca(clave, n);
+    sonido.victoria();
+    if (n >= 30) contarDistinto('modos', 'monedas');
+    acabarModo(c, '¡TIEMPO!', ['Has recogido ' + n + ' monedas', record ? '🏆 ¡Nuevo récord!' : 'Tu récord: ' + previo + ' monedas'], record ? 10 : 0);
+  }
+}
+
+// ---------- Supervivencia: cada vez caen más rocas; tienes 3 vidas ----------
+class Supervivencia {
+  constructor(c) { this.c = c; this.vidas = 3; }
+
+  texto() {
+    const rec = leerMarca('super:' + this.c.cfg.id);
+    return '♥'.repeat(this.vidas) + '♡'.repeat(3 - this.vidas) + ' · ' + formatoTiempo(this.c.tiempo) + (rec ? ' · Récord ' + formatoTiempo(rec) : '');
+  }
+
+  actualizar() {
+    if (this.c.estado === 'fin') return;
+    this.c.rocas.intervalo = Math.max(1.6, 7.5 - this.c.tiempo / 12); // cada vez más rocas
+  }
+
+  alMorir() {
+    if (--this.vidas > 0) return;
+    const c = this.c, t = c.tiempo, clave = 'super:' + c.cfg.id, previo = leerMarca(clave);
+    const record = previo === undefined || t > previo;
+    if (record) guardarMarca(clave, t);
+    sonido.derrota();
+    if (t >= 60) contarDistinto('modos', 'supervivencia');
+    acabarModo(c, 'FIN DEL JUEGO', ['Has aguantado ' + formatoTiempo(t), record ? '🏆 ¡Nuevo récord!' : 'Tu récord: ' + formatoTiempo(previo)], Math.floor(t / 15));
+  }
+}
+
+// ---------- Carrera de turbo: turbo infinito y muchas rocas ----------
+class CarreraTurbo {
+  constructor(c) { this.c = c; }
+
+  actualizar() {
+    const c = this.c;
+    c.coche.energia = 1;
+    c.coche.agotado = false;
+    c.rocas.intervalo = 3;
+  }
+
+  alTerminar(pos) { if (pos === 1 && this.c.totalCoches() > 1) contarDistinto('modos', 'turbo'); }
+}
+
+// ---------- Campeonato: varias carreras seguidas; los puntos se cuentan en main.js ----------
+class Campeonato {
+  constructor(c, opc) { this.c = c; this.opc = opc; }
+
+  texto() {
+    const c = this.c;
+    return 'Copa ' + this.opc.numero + '/' + this.opc.total + ' · Vuelta ' + Math.min(c.vuelta, c.cfg.vueltas) + '/' + c.cfg.vueltas + ' · ' + c.posicion() + 'º';
+  }
+
+  actualizar() {}
+
+  terminar() {
+    const c = this.c;
+    c.estado = 'fin';
+    c.tFinal = c.tiempo;
+    sonido.victoria();
+    c.logrosDeCircuito();
+    this.opc.alFinal(c.clasificacion().map(f => ({ nombre: f.nombre, propio: f.propio })));
+  }
+}
+
+function crearModo(nombre, carrera, opciones) {
+  const clases = { eliminacion: Eliminacion, persecucion: Persecucion, monedas: RetoMonedas, supervivencia: Supervivencia, turbo: CarreraTurbo, campeonato: Campeonato };
+  return clases[nombre] ? new clases[nombre](carrera, opciones) : null;
+}
+
+// ---------- Puntos del campeonato ----------
+const PUNTOS_CAMPEONATO = [10, 7, 5, 3, 2, 1];  // por llegar 1º, 2º, 3º...
+const PREMIO_CAMPEONATO = [100, 60, 40, 20, 15, 15]; // monedas según tu puesto final
+
+// clasificacion: [{ nombre, propio }] de la carrera, de primero a último
+function anotarPuntos(camp, clasificacion) {
+  clasificacion.forEach((f, k) => {
+    const d = camp.puntos[f.nombre] || (camp.puntos[f.nombre] = { total: 0, ultima: 0, propio: f.propio });
+    d.ultima = PUNTOS_CAMPEONATO[k] || 0;
+    d.total += d.ultima;
+  });
+}
+
+// Tu puesto final (0 = campeón)
+function puestoCampeonato(camp) {
+  return Object.entries(camp.puntos).sort((a, b) => b[1].total - a[1].total).findIndex(([, d]) => d.propio);
+}
+
+const premioCampeonato = puesto => PREMIO_CAMPEONATO[puesto] || 15;
+
+// Desafío diario: se supera llegando el primero (una sola vez al día)
+function finDiario(c, pos) {
+  const d = c.opc.diario, clave = 'diario:' + d.fecha;
+  if (pos === 1 && c.totalCoches() > 1) {
+    if (leerMarca(clave)) { c.extra = 'Ya habías superado el desafío de hoy. ¡Vuelve mañana!'; return; }
+    guardarMarca(clave, true);
+    c.premio += d.premio; // las monedas se dan junto con las de la carrera
+    contarDistinto('dias', d.fecha);
+    contarDistinto('modos', 'diario');
+    c.extra = '🏅 ¡Desafío diario superado! +' + d.premio + ' 🪙';
+  } else c.extra = 'Para superar el desafío de hoy tienes que llegar el primero. ¡Inténtalo otra vez!';
+}
+
 // ===== js/circuitos/carrera.js =====
 // Una carrera en circuito: vueltas, puntos de control, choques, revivir y minimapa.
 // Estados: cuenta -> corriendo <-> muerto -> fin   (y pausa en cualquier momento)
@@ -2987,7 +3226,7 @@ class Carrera {
     this.rocas.alAvisar = () => sonido.aviso();
     this.rocas.alAterrizar = roca => this.golpeRoca(roca);
     this.cajas = new Cajas(this.escena, cajasDePista(this.pista));
-    this.monedas = new Monedas(this.escena, monedasDePista(this.pista));
+    this.monedas = new Monedas(this.escena, monedasDePista(this.pista, opciones.modo === 'monedas' ? 16 : 6));
     this.premio = 0;      // monedas que ganas al llegar a meta
     mostrarMonedas(totalMonedas());
     this.poderes = new Poderes(this.coche.modelo);
@@ -3008,11 +3247,14 @@ class Carrera {
     this.invuln = 0;
     this.tYa = 0;
     this.tFinal = null;                   // tu tiempo al llegar a meta
-    const slotJ = red && red.jugadores.size > 1 ? red.miSlot : Math.min(2, nRivales); // casilla de salida del jugador
+    this.opc = opciones;
+    this.extra = ''; // frase extra en la pantalla de resultados
+    const slotJ = red && red.jugadores.size > 1 ? red.miSlot : opciones.slotJugador !== undefined ? opciones.slotJugador : Math.min(2, nRivales); // casilla de salida del jugador
     this.rivales = this.crearRivales(nRivales, slotJ, pers);
     this.colocarEnSalida(slotJ);
     if (red) this.sincronizarRemotos();
     // Contrarreloj: corres solo y, si ya hay un récord, ves el coche fantasma de tu mejor carrera
+    this.modo = opciones.modo ? crearModo(opciones.modo, this, opciones) : null; // eliminación, persecución, turbo...
     this.contra = !!opciones.contrarreloj;
     this.record = this.contra ? cargarRecord(cfg.id) : null;
     this.grabador = this.contra ? new Grabador() : null;
@@ -3031,7 +3273,7 @@ class Carrera {
     const pick = a => a[Math.floor(Math.random() * a.length)];
     return Array.from({ length: n }, (_, k) => {
       const p = {
-        ...DEFECTO, nombre: 'Rival ' + (k + 1), carroceria: colores[(k * 3) % colores.length],
+        ...DEFECTO, nombre: this.opc.nombreRival || 'Rival ' + (k + 1), carroceria: colores[(k * 3) % colores.length],
         ruedaModelo: pick(OPCIONES.ruedaModelo), ruedaColor: pick(OPCIONES.ruedaColor),
         turboColor: pick(OPCIONES.turboColor), turboEstilo: pick(OPCIONES.turboEstilo), aleron: pick(OPCIONES.aleron),
       };
@@ -3105,7 +3347,7 @@ class Carrera {
   mostrarResultados() {
     const filas = this.clasificacion().map((f, i) =>
       `<tr class="${f.propio ? 'yo' : ''}"><td>${i + 1}º</td><td>${escapar(f.nombre)}</td><td>${f.fin !== null ? formatoTiempo(f.fin, 3) : 'en carrera'}</td></tr>`).join('');
-    mostrarMensaje(`<h1>¡Carrera terminada!</h1><p>+${this.premio} 🪙 por llegar a meta</p><table class="tabla"><tr><th>Pos</th><th>Piloto</th><th>Tiempo</th></tr>${filas}</table>`, [
+    mostrarMensaje(`<h1>¡Carrera terminada!</h1><p>+${this.premio} 🪙 por llegar a meta</p>${this.extra ? '<p>' + this.extra + '</p>' : ''}<table class="tabla"><tr><th>Pos</th><th>Piloto</th><th>Tiempo</th></tr>${filas}</table>`, [
       { texto: this.red ? 'Volver a la sala' : 'Otra carrera', alClick: () => this.reiniciar() },
       { texto: this.red ? 'Salir de la sala' : 'Menú', alClick: () => this.salir() },
     ]);
@@ -3131,6 +3373,7 @@ class Carrera {
       this.rocas.actualizar(dt, this.tiempo, this.estado === 'corriendo', [{ idx: this.idx, vf: c.vf }, ...this.rivales.map(r => ({ idx: r.idx, vf: r.coche.vf }))]);
       this.obst = this.pista.obstaculos.concat(this.rocas.obstaculos());
       this.tiempo += dt; // el reloj de la carrera sigue aunque estés destruido o hayas llegado
+      if (this.modo) this.modo.actualizar(dt);
       if (this.contra) {
         if (this.tFinal === null) this.grabador.grabar(dt, c);
         if (this.fantasma) this.fantasma.actualizar(this.tiempo);
@@ -3278,6 +3521,7 @@ class Carrera {
   // En punto a punto no hay vueltas: se muestran los metros que faltan
   textoPunto() {
     const P = this.pista;
+    if (this.modo && this.modo.texto) return this.modo.texto();
     if (this.contra) {
       const rec = this.record ? 'Récord ' + formatoTiempo(this.record.t, 3) : '¡primer intento!';
       return (P.cerrado ? 'Vuelta ' + Math.min(this.vuelta, this.cfg.vueltas) + '/' + this.cfg.vueltas
@@ -3329,6 +3573,7 @@ class Carrera {
     c.vx = c.vz = 0;
     c.vf = 0;
     c.turboActivo = false;
+    if (this.modo && this.modo.alMorir) this.modo.alMorir();
   }
 
   esperar(dt) {
@@ -3357,6 +3602,7 @@ class Carrera {
     if (nuevo) { guardarRecord(this.cfg.id, this.tFinal, this.grabador.datos()); contarDistinto('records', this.cfg.id); }
     this.logrosDeCircuito();
     this.premio = nuevo ? 25 : 5; // pocas monedas para que no se pueda abusar
+    contarDistinto('modos', 'contrarreloj');
     mostrarMonedas(sumarMonedas(this.premio));
     const linea = previo === null ? '🏆 ¡Primer récord guardado!'
       : nuevo ? `🏆 ¡Nuevo récord! Mejoras ${formatoTiempo(previo - this.tFinal, 3)} (antes ${formatoTiempo(previo, 3)})`
@@ -3380,6 +3626,7 @@ class Carrera {
 
   terminar() {
     if (this.contra) return this.terminarContra();
+    if (this.modo && this.modo.terminar) return this.modo.terminar();
     this.estado = 'fin';
     this.tFinal = this.tiempo;
     sonido.victoria();
@@ -3387,6 +3634,8 @@ class Carrera {
     this.premio = [40, 25, 15][pos - 1] || 8; // premio según tu posición al llegar
     this.logrosDeCircuito();
     if (pos === 1 && this.totalCoches() > 1) contarLogro('primeros');
+    if (this.modo && this.modo.alTerminar) this.modo.alTerminar(pos);
+    if (this.opc.diario) finDiario(this, pos);
     mostrarMonedas(sumarMonedas(this.premio));
     if (this.red) this.red.enviarFin(this.tiempo);
     this.mostrarResultados();
@@ -3642,7 +3891,8 @@ document.body.prepend(renderer.domElement);
 const camara = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 400);
 const garaje = new Garaje(renderer); // también hace de fondo del menú
 let partida = null, carrera = null, sala = null;
-let contra = false; // true cuando se eligen circuitos para la contrarreloj
+let modoJuego = ''; // '' = normal · si no, el juego de "Otros juegos" que se está eligiendo (contrarreloj, eliminacion...)
+let campeonato = null; // el campeonato en marcha: { dif, i, puntos }
 let modo = 'menu', nivel = 0, circuito = 0, rivales = 3, rivalesIA = 3, practica = 3;
 let enEspera = false; // true mientras se ve la sala de espera (para refrescarla cuando entra o sale alguien)
 
@@ -3661,20 +3911,49 @@ function cerrarSala() {
   if (sala) { sala.salir(); sala = null; }
 }
 
-// ---------- Menú principal y solitario ----------
-function menuPrincipal() {
+// ---------- Pantalla de inicio, menú y solitario ----------
+function pantallaInicio() {
   pararJuego();
   cerrarSala();
-  contra = false;
+  modoJuego = '';
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 17 · logros y récords</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 18 · menú nuevo y otros juegos</p>', [
+    { texto: 'Menú', alClick: menuLista },
+  ]);
+}
+
+function menuLista() {
+  pararJuego();
+  cerrarSala();
+  modoJuego = '';
+  aMenu();
+  mostrarMensaje('<h1>SPEED RUSH</h1>', [
     { texto: 'Solitario', alClick: menuNiveles },
     { texto: 'Multijugador', alClick: menuMultijugador },
-    { texto: 'Contrarreloj', alClick: menuContrarreloj },
     { texto: 'Garaje', alClick: abrirGaraje },
+    { texto: 'Música', alClick: menuMusica },
+    { texto: 'Otros', alClick: menuOtros },
+    { texto: 'Volver', alClick: pantallaInicio },
+  ]);
+}
+
+function menuOtros() {
+  modoJuego = '';
+  mostrarMensaje('<h1>Otros</h1>', [
+    { texto: 'Otros juegos', alClick: menuOtrosJuegos },
     { texto: 'Logros', alClick: menuLogros },
     { texto: 'Récords', alClick: menuRecords },
-    { texto: 'Música', alClick: menuMusica },
+    { texto: 'Volver', alClick: menuLista },
+  ]);
+}
+
+function menuOtrosJuegos() {
+  modoJuego = '';
+  mostrarMensaje('<h1>Otros juegos</h1>', [
+    ...Object.keys(MODOS).map(clave => ({ texto: MODOS[clave].nombre, alClick: () => menuModo(clave) })),
+    { texto: 'Campeonato', alClick: menuCampeonato },
+    { texto: 'Desafío diario' + (leerMarca('diario:' + fechaDeHoy()) ? '  ✅' : ''), alClick: menuDiario },
+    { texto: 'Volver', alClick: menuOtros },
   ]);
 }
 
@@ -3684,18 +3963,24 @@ function menuLogros() {
   const hechos = lista.filter(l => l.hecho).length;
   const filas = lista.map(l => `<tr class="${l.hecho ? 'yo' : ''}"><td>${l.hecho ? '✅' : '🔒'}</td><td>${l.nombre}</td><td style="text-align:left;font-size:.7em;opacity:.85">${l.texto}</td><td>${l.hecho ? 'listo' : l.actual + '/' + l.meta}</td><td>+${l.premio} 🪙</td></tr>`).join('');
   mostrarMensaje(`<h1>Logros</h1><p>${hechos} de ${lista.length} conseguidos · cada uno da monedas</p><table class="tabla">${filas}</table>`, [
-    { texto: 'Volver', alClick: menuPrincipal },
+    { texto: 'Volver', alClick: menuOtros },
   ]);
 }
 
 function menuRecords() {
-  const prog = cargarProgreso(), contra = todosLosRecords();
+  const prog = cargarProgreso(), records = todosLosRecords(), marcas = todasLasMarcas();
   const filaNivel = n => `<tr><td>${n.id} · ${n.nombre}</td><td>${prog.mejores[n.id] !== undefined ? '🏆 ' + formatoTiempo(prog.mejores[n.id], 3) : '—'}</td></tr>`;
-  const filasContra = CIRCUITOS.filter(c => contra[c.id] !== undefined)
-    .map(c => `<tr><td>${escapar(c.nombre)}${c.abierto ? ' (punto a punto)' : ''}</td><td>🏆 ${formatoTiempo(contra[c.id], 3)}</td></tr>`).join('');
+  const filasContra = CIRCUITOS.filter(c => records[c.id] !== undefined)
+    .map(c => `<tr><td>${escapar(c.nombre)}${c.abierto ? ' (punto a punto)' : ''}</td><td>🏆 ${formatoTiempo(records[c.id], 3)}</td></tr>`).join('');
+  const nombreDe = id => { const c = CIRCUITOS.find(x => x.id === Number(id)); return c ? escapar(c.nombre) : id; };
+  const otros = Object.keys(marcas).filter(k => k.startsWith('monedas:') || k.startsWith('super:')).map(k => {
+    const [tipo, id] = k.split(':');
+    return `<tr><td>${tipo === 'monedas' ? 'Monedas' : 'Supervivencia'} · ${nombreDe(id)}</td><td>🏆 ${tipo === 'monedas' ? marcas[k] + ' 🪙' : formatoTiempo(marcas[k])}</td></tr>`;
+  }).join('');
   mostrarMensaje('<h1>Récords</h1><h2>Solitario</h2><table class="tabla">' + NIVELES.map(filaNivel).join('') + '</table>' +
-    '<h2>Contrarreloj</h2>' + (filasContra ? '<table class="tabla">' + filasContra + '</table>' : '<p>Aún no tienes récords. Prueba la Contrarreloj del menú principal.</p>'), [
-    { texto: 'Volver', alClick: menuPrincipal },
+    '<h2>Contrarreloj</h2>' + (filasContra ? '<table class="tabla">' + filasContra + '</table>' : '<p>Aún no tienes récords. Prueba la Contrarreloj en Otros juegos.</p>') +
+    (otros ? '<h2>Otros juegos</h2><table class="tabla">' + otros + '</table>' : ''), [
+    { texto: 'Volver', alClick: menuOtros },
   ]);
 }
 
@@ -3709,7 +3994,7 @@ function menuMusica(aviso = '') {
     { texto: 'Pegar enlace (Spotify, YouTube...)', alClick: menuEnlaceMusica },
     { texto: 'Música del juego', alClick: () => { sonido.activar(); sonido.ponerMusica({ tipo: 'juego' }); menuMusica(); } },
     { texto: 'Sin música', alClick: () => { sonido.ponerMusica({ tipo: 'ninguna' }); menuMusica(); } },
-    { texto: 'Volver', alClick: menuPrincipal },
+    { texto: 'Volver', alClick: menuLista },
   ]);
 }
 
@@ -3746,21 +4031,21 @@ function menuNiveles() {
       ? { texto, alClick: () => { nivel = i; iniciar(); } }
       : { texto, desactivado: true, etiqueta: 'Bloqueado' };
   });
-  botones.push({ texto: 'Volver', alClick: menuPrincipal });
+  botones.push({ texto: 'Volver', alClick: menuLista });
   mostrarMensaje('<h1>Elige nivel</h1>', botones);
 }
 
 function abrirGaraje() {
   poner('garaje');
   ocultarMensaje();
-  garaje.abrirEditor(menuPrincipal);
+  garaje.abrirEditor(menuLista);
 }
 
 function iniciar() { // también es el "Reintentar"
   pararJuego();
   poner('juego');
   const hayOtro = nivel + 1 < NIVELES.length;
-  partida = new Partida(NIVELES[nivel], camara, iniciar, menuPrincipal, cargarPers(),
+  partida = new Partida(NIVELES[nivel], camara, iniciar, menuLista, cargarPers(),
     hayOtro ? () => { nivel++; iniciar(); } : null);
 }
 
@@ -3771,7 +4056,7 @@ function menuMultijugador() {
     { texto: 'Crear sala', alClick: menuFormato },
     { texto: 'Unirse a una sala', alClick: () => menuUnirse() },
     { texto: 'Jugar con la IA', alClick: menuIA },
-    { texto: 'Volver', alClick: menuPrincipal },
+    { texto: 'Volver', alClick: menuLista },
   ]);
 }
 
@@ -3795,36 +4080,146 @@ function menuFormato() {
   ]);
 }
 
-// ---------- Contrarreloj: solo contra el fantasma de tu mejor carrera ----------
-function menuContrarreloj() {
-  contra = true;
-  mostrarMensaje('<h1>Contrarreloj</h1><p>Corre solo contra el fantasma de tu mejor carrera</p>', [
+// ---------- Otros juegos ----------
+// formatos: 'vueltas' (circuito cerrado) y/o 'punto' (de la salida a la meta) · rivales: coches de la IA
+const MODOS = {
+  contrarreloj: { nombre: 'Contrarreloj', texto: 'Corre solo contra el fantasma de tu mejor carrera', formatos: ['vueltas', 'punto'], rivales: 0 },
+  eliminacion: { nombre: 'Eliminación', texto: 'Cada pocos segundos sale el último coche. ¡Sé el último en pie!', formatos: ['vueltas'], rivales: 5 },
+  persecucion: { nombre: 'Persecución', texto: 'Alcanza al coche que huye antes de 90 segundos. ¡Usa el turbo!', formatos: ['vueltas'], rivales: 1 },
+  monedas: { nombre: 'Reto de monedas', texto: '60 segundos para recoger todas las monedas que puedas', formatos: ['vueltas'], rivales: 0 },
+  supervivencia: { nombre: 'Supervivencia', texto: 'Sin meta: cada vez caen más rocas. Tienes 3 vidas', formatos: ['vueltas'], rivales: 0 },
+  turbo: { nombre: 'Carrera de turbo', texto: 'Turbo infinito, muchas rocas y 3 rivales', formatos: ['vueltas', 'punto'], rivales: 3 },
+};
+
+function menuModo(clave) {
+  modoJuego = clave;
+  const m = MODOS[clave];
+  if (m.formatos.length === 1) return menuCircuitos(false);
+  mostrarMensaje('<h1>' + m.nombre + '</h1><p>' + m.texto + '</p>', [
     { texto: 'Circuito con vueltas', alClick: () => menuCircuitos(false) },
     { texto: 'Punto a punto', alClick: () => menuCircuitos(true) },
-    { texto: 'Volver', alClick: menuPrincipal },
+    { texto: 'Volver', alClick: menuOtrosJuegos },
   ]);
 }
 
-function jugarContrarreloj() {
+// Empieza el juego elegido en el circuito elegido. Los que no tienen meta usan "infinitas" vueltas.
+function jugarModo() {
   enEspera = false;
   pararJuego();
   poner('juego', 'carrera');
-  carrera = new Carrera(CIRCUITOS[circuito], camara, jugarContrarreloj, menuPrincipal, cargarPers(), 0, null, { contrarreloj: true });
+  const base = CIRCUITOS[circuito], m = MODOS[modoJuego];
+  const sinMeta = ['eliminacion', 'persecucion', 'monedas', 'supervivencia'].includes(modoJuego);
+  const cfg = sinMeta ? { ...base, vueltas: 999 } : base;
+  const opc = modoJuego === 'contrarreloj' ? { contrarreloj: true } : { modo: modoJuego };
+  if (modoJuego === 'persecucion') Object.assign(opc, { nombreRival: 'PRESA', slotJugador: 7 });
+  carrera = new Carrera(cfg, camara, jugarModo, menuLista, cargarPers(), m.rivales, null, opc);
 }
 
-// 🏆 mejor tiempo guardado de un circuito (solo en la contrarreloj)
-const marcaRecord = c => { const t = contra ? tiempoRecord(c.id) : undefined; return t === undefined ? '' : '  🏆 ' + formatoTiempo(t, 3); };
+// 🏆 mejor marca guardada de un circuito (en el juego que se está eligiendo)
+function marcaRecord(c) {
+  if (modoJuego === 'contrarreloj') { const t = tiempoRecord(c.id); return t === undefined ? '' : '  🏆 ' + formatoTiempo(t, 3); }
+  if (modoJuego === 'monedas') { const n = leerMarca('monedas:' + c.id); return n === undefined ? '' : '  🏆 ' + n + ' 🪙'; }
+  if (modoJuego === 'supervivencia') { const t = leerMarca('super:' + c.id); return t === undefined ? '' : '  🏆 ' + formatoTiempo(t); }
+  return '';
+}
+
+// ---------- Campeonato: 4 carreras seguidas contra 5 rivales, con puntos ----------
+const PAISAJES_CAMPEONATO = ['Dunas', 'Lago helado', 'Noche', 'Tormenta'];
+
+function menuCampeonato() {
+  modoJuego = '';
+  const descripcion = { 'Fácil': 'circuitos redondos', 'Medio': 'con un bollo', 'Difícil': 'formas irregulares', 'Experto': 'muchas curvas cerradas' };
+  mostrarMensaje('<h1>Campeonato</h1><p>4 carreras seguidas (' + PAISAJES_CAMPEONATO.join(', ') + ') contra 5 rivales. Ganas puntos según tu posición</p>', [
+    ...DIFICULTADES.map(d => ({ texto: d + ' · ' + descripcion[d], alClick: () => empezarCampeonato(d) })),
+    { texto: 'Volver', alClick: menuOtrosJuegos },
+  ]);
+}
+
+function empezarCampeonato(dif) {
+  campeonato = { dif, i: 0, puntos: {} };
+  jugarCampeonato();
+}
+
+function jugarCampeonato() {
+  enEspera = false;
+  pararJuego();
+  poner('juego', 'carrera');
+  const cfg = CIRCUITOS.find(c => c.base === PAISAJES_CAMPEONATO[campeonato.i] && c.dificultad === campeonato.dif);
+  circuito = CIRCUITOS.indexOf(cfg);
+  carrera = new Carrera(cfg, camara, jugarCampeonato, menuLista, cargarPers(), 5, null,
+    { modo: 'campeonato', numero: campeonato.i + 1, total: PAISAJES_CAMPEONATO.length, alFinal: finCarreraCampeonato });
+}
+
+function tablaPuntos() {
+  const filas = Object.entries(campeonato.puntos).sort((a, b) => b[1].total - a[1].total)
+    .map(([nombre, d], i) => `<tr class="${d.propio ? 'yo' : ''}"><td>${i + 1}º</td><td>${escapar(nombre)}</td><td>+${d.ultima}</td><td>${d.total} pts</td></tr>`).join('');
+  return '<table class="tabla"><tr><th>Pos</th><th>Piloto</th><th>Carrera</th><th>Total</th></tr>' + filas + '</table>';
+}
+
+function finCarreraCampeonato(clasificacion) {
+  const camp = campeonato;
+  anotarPuntos(camp, clasificacion);
+  const n = PAISAJES_CAMPEONATO.length;
+  if (camp.i + 1 < n) {
+    mostrarMensaje('<h1>Carrera ' + (camp.i + 1) + ' de ' + n + '</h1>' + tablaPuntos() +
+      '<p>Siguiente: ' + PAISAJES_CAMPEONATO[camp.i + 1] + '</p>', [
+      { texto: 'Siguiente carrera', alClick: () => { camp.i++; jugarCampeonato(); } },
+      { texto: 'Abandonar', alClick: menuLista },
+    ]);
+    return;
+  }
+  const puesto = puestoCampeonato(camp), premio = premioCampeonato(puesto);
+  mostrarMonedas(sumarMonedas(premio));
+  if (puesto === 0) contarDistinto('modos', 'campeonato');
+  mostrarMensaje('<h1>' + (puesto === 0 ? '🏆 ¡CAMPEÓN!' : 'Campeonato terminado') + '</h1><p>Has quedado ' + (puesto + 1) + 'º</p>' + tablaPuntos() + '<p>+' + premio + ' 🪙</p>', [
+    { texto: 'Otro campeonato', alClick: menuCampeonato },
+    { texto: 'Menú', alClick: menuLista },
+  ]);
+}
+
+// ---------- Desafío diario: un circuito distinto cada día; se supera llegando el primero ----------
+function desafioDeHoy() {
+  const fecha = fechaDeHoy(), n = numeroDelDia(fecha);
+  const lista = CIRCUITOS.filter(c => !c.abierto);
+  return { fecha, cfg: lista[n % lista.length], turbo: Math.floor(n / 7) % 2 === 1, premio: 60 };
+}
+
+function menuDiario() {
+  modoJuego = '';
+  const d = desafioDeHoy(), hecho = !!leerMarca('diario:' + d.fecha);
+  mostrarMensaje('<h1>Desafío diario</h1><p>' + escapar(d.cfg.nombre) + ' · ' + (d.turbo ? 'carrera de turbo' : 'carrera normal') + ' contra 5 rivales</p>' +
+    '<p>Llega el primero para ganar +' + d.premio + ' 🪙 (una vez al día)</p><p>' + (hecho ? '✅ ¡Ya lo has superado hoy!' : 'Todavía no lo has superado hoy') + '</p>', [
+    { texto: hecho ? 'Jugar otra vez' : 'Jugar', alClick: jugarDiario },
+    { texto: 'Volver', alClick: menuOtrosJuegos },
+  ]);
+}
+
+function jugarDiario() {
+  enEspera = false;
+  pararJuego();
+  poner('juego', 'carrera');
+  const d = desafioDeHoy();
+  circuito = CIRCUITOS.indexOf(d.cfg);
+  carrera = new Carrera(d.cfg, camara, jugarDiario, menuLista, cargarPers(), 5, null,
+    { modo: d.turbo ? 'turbo' : null, diario: { fecha: d.fecha, premio: d.premio } });
+}
+
+// Atrás desde la lista de circuitos de un juego de "Otros juegos"
+function volverDeCircuitos() {
+  if (MODOS[modoJuego].formatos.length === 1) menuOtrosJuegos();
+  else menuModo(modoJuego);
+}
 
 function menuCircuitos(abierto, ia = false) {
   const rv = ia ? rivalesIA + (rivalesIA > 1 ? ' coches' : ' coche') + ' de la IA' : rivales ? rivales + (rivales > 1 ? ' rivales' : ' rival') + ' del ordenador (solo si estás solo en la sala)' : 'sin rivales del ordenador';
   // Con vueltas: se elige el paisaje (se muestra el "Difícil" de cada uno) y después la dificultad. Punto a punto: directo.
   const lista = CIRCUITOS.filter(c => !!c.abierto === abierto && (abierto || c.dificultad === 'Difícil'));
-  mostrarMensaje('<h1>Elige circuito</h1><p>' + (abierto ? 'De la salida a la meta' : '3 vueltas') + ' · ' + (contra ? 'contra tu fantasma' : rv) + '</p>', [
+  mostrarMensaje('<h1>Elige circuito</h1><p>' + (abierto ? 'De la salida a la meta' : '3 vueltas') + ' · ' + (modoJuego ? MODOS[modoJuego].texto : rv) + '</p>', [
     ...lista.map((c, i) => ({
       texto: abierto ? (i + 1) + ' · ' + c.nombre + marcaRecord(c) : c.base,
       alClick: () => (abierto ? elegirCircuito(c, ia) : menuDificultad(c.base, ia)),
     })),
-    { texto: 'Volver', alClick: contra ? menuContrarreloj : ia ? menuIA : menuFormato },
+    { texto: 'Volver', alClick: modoJuego ? () => volverDeCircuitos() : ia ? menuIA : menuFormato },
   ]);
 }
 
@@ -3842,7 +4237,7 @@ function menuDificultad(base, ia) {
 
 function elegirCircuito(c, ia) {
   circuito = CIRCUITOS.indexOf(c);
-  if (contra) return jugarContrarreloj();
+  if (modoJuego) return jugarModo();
   if (ia) { practica = rivalesIA; jugarSinSala(); }
   else if (sala) { sala.cambiarCircuito(c.id); menuEspera(); } // ya hay sala: solo cambia el circuito
   else crearSala();
@@ -3861,7 +4256,7 @@ function jugarSinSala() {
   enEspera = false;
   pararJuego();
   poner('juego', 'carrera');
-  carrera = new Carrera(CIRCUITOS[circuito], camara, jugarSinSala, menuPrincipal, cargarPers(), practica, null);
+  carrera = new Carrera(CIRCUITOS[circuito], camara, jugarSinSala, menuLista, cargarPers(), practica, null);
 }
 
 // Qué hacer cuando la sala avisa de algo (se usa igual para el anfitrión y para los invitados)
@@ -3873,7 +4268,7 @@ function configurarSala() {
     sala = null;
     enEspera = false;
     aMenu();
-    mostrarMensaje('<h1>Sala cerrada</h1><p>' + escapar(motivo) + '</p>', [{ texto: 'Menú', alClick: menuPrincipal }]);
+    mostrarMensaje('<h1>Sala cerrada</h1><p>' + escapar(motivo) + '</p>', [{ texto: 'Menú', alClick: menuLista }]);
   };
 }
 
@@ -3934,7 +4329,7 @@ function menuEspera() {
   const botones = sala.esAnfitrion
     ? [{ texto: 'Empezar carrera', alClick: empezarCarrera }, { texto: 'Cambiar circuito', alClick: menuFormato }]
     : [{ texto: sala.jugadores.get(sala.yo).listo ? 'Ya no estoy listo' : 'Estoy listo', alClick: () => sala.marcarListo(!sala.jugadores.get(sala.yo).listo) }];
-  botones.push({ texto: 'Salir de la sala', alClick: menuPrincipal });
+  botones.push({ texto: 'Salir de la sala', alClick: menuLista });
   mostrarMensaje(
     '<h1>Sala <span class="codigo">' + sala.codigo + '</span></h1>' +
     (sala.esAnfitrion ? '<p>Pasa este código a tus amigos (máximo 8 jugadores)</p>' : '<p>Esperando a que el anfitrión empiece</p>') +
@@ -3953,7 +4348,7 @@ function iniciarCarreraRed(circuitoId, nRivales) {
   pararJuego();
   circuito = CIRCUITOS.findIndex(c => c.id === circuitoId);
   poner('juego', 'carrera');
-  carrera = new Carrera(CIRCUITOS[circuito], camara, volverASala, menuPrincipal, cargarPers(), nRivales, sala);
+  carrera = new Carrera(CIRCUITOS[circuito], camara, volverASala, menuLista, cargarPers(), nRivales, sala);
 }
 
 function volverASala() {
@@ -3991,7 +4386,7 @@ document.getElementById('sonido-btn').onclick = e => { sonido.alternarSilencio()
 addEventListener('keydown', e => { if (e.code === 'KeyM' && e.target.tagName !== 'INPUT') sonido.alternarSilencio(); });
 sonido.refrescarBoton();
 
-menuPrincipal();
+pantallaInicio();
 requestAnimationFrame(bucle);
 
 </script>

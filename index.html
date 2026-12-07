@@ -79,6 +79,11 @@ body.mensaje #tactil { display: none; }
 #mensaje input.ancho { width: min(440px, 80vw); font-size: 16px; letter-spacing: 0; text-transform: none; }
 #reproductor { max-height: 45vh; overflow: hidden; }
 
+/* Objetos (cajas) */
+#objeto { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 6px 16px; font-size: 20px; font-weight: bold; background: rgba(0,0,0,.55); border: 2px solid #ffc400; border-radius: 20px; white-space: nowrap; }
+#objeto:empty { display: none; }
+#alerta { position: absolute; top: calc(112px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: bold; color: #ffd23f; white-space: nowrap; }
+
 #info { top: calc(14px + env(safe-area-inset-top, 0px)); }
 #progreso { top: calc(18px + env(safe-area-inset-top, 0px)); }
 
@@ -98,10 +103,12 @@ body.mensaje #tactil { display: none; }
   </div>
   <canvas id="minimapa" width="180" height="180"></canvas>
   <div id="turbo"><div id="turbo-barra"></div></div>
+  <div id="objeto"></div>
+  <div id="alerta"></div>
 </div>
 <div id="tactil">
   <div class="grupo"><button data-tecla="ArrowLeft">◀</button><button data-tecla="ArrowRight">▶</button></div>
-  <div class="grupo"><button class="t" data-tecla="Space">TURBO</button><button data-tecla="ArrowDown">▼</button><button class="g" data-tecla="ArrowUp">▲</button></div>
+  <div class="grupo"><button class="t" data-tecla="KeyE">OBJETO</button><button class="t" data-tecla="Space">TURBO</button><button data-tecla="ArrowDown">▼</button><button class="g" data-tecla="ArrowUp">▲</button></div>
   <button id="bpausa" data-tecla="Escape">⏸</button>
 </div>
 <div id="garaje"></div>
@@ -241,7 +248,7 @@ document.querySelectorAll('#tactil button').forEach(b => {
   const c = b.dataset.tecla;
   b.addEventListener('pointerdown', e => {
     e.preventDefault();
-    if (c === 'Escape') oyentes.forEach(f => f(c)); else teclas.add(c);
+    if (c === 'Escape' || c === 'KeyE') oyentes.forEach(f => f(c)); else teclas.add(c);
   });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => teclas.delete(c));
 });
@@ -719,6 +726,16 @@ class Trafico {
     }
   }
 
+  // Rayo: destruye lo que hay por delante hasta "dist" metros. Devuelve dónde estaba cada cosa para dibujar las explosiones.
+  destruirDelante(z, dist = 90) {
+    const quitados = [];
+    for (let i = this.lista.length - 1; i >= 0; i--) {
+      const m = this.lista[i].mesh;
+      if (m.position.z < z && m.position.z > z - dist) { quitados.push({ x: m.position.x, z: m.position.z }); this.quitar(i); }
+    }
+    return quitados;
+  }
+
   // Colisión por cajas, en coordenadas de la carretera (u = posición lateral)
   chocaCon(c) {
     return this.lista.some(e =>
@@ -937,6 +954,7 @@ class Sonido {
   punto() { this.tono(880, 0.12, 'triangle', 0.3); this.tono(1318, 0.25, 'triangle', 0.3, null, 0.1); }
   aviso() { this.tono(660, 0.09, 'square', 0.12); this.tono(660, 0.09, 'square', 0.12, null, 0.16); }
   roca() { this.soplido(0.5, 1200, 60, 0.7); this.tono(70, 0.4, 'sine', 0.5, 30); }
+  poder() { this.tono(300, 0.4, 'sawtooth', 0.2, 1200); this.tono(600, 0.3, 'triangle', 0.15, 1800, 0.1); }
   turbo() { this.soplido(0.7, 500, 6000, 0.35); this.tono(180, 0.6, 'sawtooth', 0.12, 700); }
   choque() { this.soplido(0.8, 3000, 80, 0.8); this.tono(110, 0.5, 'sawtooth', 0.4, 35); }
   golpe() { if (!this.ctx || this.ctx.currentTime < (this.tGolpe || 0)) return; this.tGolpe = this.ctx.currentTime + 0.25; this.soplido(0.18, 1500, 150, 0.35); }
@@ -1071,6 +1089,148 @@ class Sonido {
 }
 
 const sonido = new Sonido();
+
+// ===== js/coche/poderes.js =====
+// Los objetos de las cajas (escudo, turbo extra y rayo). Lo usan igual el modo solitario y las carreras en circuito.
+
+const NOMBRES = { escudo: '🛡️ Escudo', turbo: '🚀 Turbo extra', rayo: '⚡ Rayo' };
+
+class Poderes {
+  // modelo: el coche del jugador (se le pone la burbuja del escudo)
+  constructor(modelo) {
+    this.objeto = null;   // objeto que llevas
+    this.escudo = 0;      // segundos que te quedan de escudo
+    this.impulso = 0;     // segundos que te quedan de turbo extra
+    this.frenado = 0;     // segundos que te quedan frenado por el rayo de otro jugador
+    this.burbuja = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 12), new THREE.MeshBasicMaterial({ color: 0x4da6ff, transparent: true, opacity: 0.3 }));
+    this.burbuja.position.y = 1;
+    this.burbuja.visible = false;
+    modelo.add(this.burbuja);
+    mostrarObjeto('');
+  }
+
+  // Recoger una caja: toca un objeto al azar de la lista "posibles" (solo se lleva uno a la vez)
+  recoger(posibles) {
+    if (this.objeto) return;
+    this.objeto = posibles[Math.floor(Math.random() * posibles.length)];
+    sonido.punto();
+    this.texto();
+  }
+
+  texto() {
+    mostrarObjeto(this.objeto ? NOMBRES[this.objeto] + ' · pulsa E' : '');
+  }
+
+  // Pulsar E. Devuelve el objeto usado; si es el rayo, quien llama decide qué frena
+  usar() {
+    const o = this.objeto;
+    if (!o) return null;
+    this.objeto = null;
+    if (o === 'escudo') { this.escudo = 6; this.burbuja.visible = true; }
+    else if (o === 'turbo') this.impulso = 3;
+    sonido.poder();
+    this.texto();
+    return o;
+  }
+
+  // Alguien te lanza un rayo: vas frenado unos segundos (el escudo te protege)
+  frenar(segundos = 2.5) {
+    if (this.escudo > 0) return;
+    this.frenado = segundos;
+    sonido.poder();
+    mostrarAlerta('⚡ ¡Te han frenado!');
+  }
+
+  // Cada fotograma, antes de mover el coche: aplica el turbo extra y el frenazo
+  mandos(dt, inp, coche) {
+    if (this.impulso > 0) { this.impulso -= dt; inp.turbo = inp.up = true; coche.energia = 1; coche.agotado = false; }
+    if (this.frenado > 0) { this.frenado -= dt; coche.vx *= 0.985; coche.vz *= 0.985; }
+    return inp;
+  }
+
+  // Cada fotograma: true mientras el escudo te protege (no te destruye nada)
+  protegido(dt) {
+    if (this.escudo <= 0) return false;
+    this.escudo -= dt;
+    this.burbuja.visible = this.escudo > 1.5 || Math.floor(this.escudo * 6) % 2 === 0; // parpadea al acabarse
+    if (this.escudo <= 0) this.burbuja.visible = false;
+    return true;
+  }
+
+  // Al destruirse el coche se pierden los efectos (el objeto que llevas se conserva)
+  perderEfectos() { this.impulso = this.escudo = this.frenado = 0; this.burbuja.visible = false; }
+
+  limpiar() { mostrarObjeto(''); }
+}
+
+// ===== js/circuitos/cajas.js =====
+// Cajas de objetos repartidas por el circuito. Al pasar por encima recoges un objeto al azar y lo usas con la tecla E.
+// Las cajas están siempre en los mismos sitios (dependen solo de la forma de la pista). Tras recogerse, vuelven a aparecer.
+
+const CAJA_GRUPOS = 8;      // cuántos grupos de cajas hay por la pista (o por vuelta)
+const CAJA_VUELVE = 8;      // segundos que tarda en volver a aparecer una caja recogida
+const CAJA_RADIO = 2.8;     // a qué distancia del centro del coche se recoge
+
+// Posiciones de las cajas en un circuito: 8 grupos de 3 cajas repartidos por la pista
+function cajasDePista(P) {
+  const n = P.n, puntos = [];
+  for (let k = 0; k < CAJA_GRUPOS; k++) {
+    // en circuito se reparten por toda la vuelta; en punto a punto entre la salida y la meta (sin pisar ninguna de las dos)
+    const i = P.cerrado ? Math.floor(n * (k + 0.5) / CAJA_GRUPOS) : Math.floor(70 + k * (n - 140) / (CAJA_GRUPOS - 1));
+    for (const lat of [-4, 0, 4]) puntos.push({ x: P.px[i] - P.tz[i] * lat, z: P.pz[i] + P.tx[i] * lat });
+  }
+  return puntos;
+}
+
+// Posiciones de las cajas en la autopista del modo solitario: cada 200 m, en dos carriles al azar
+function cajasDeCarretera(cfg, carretera, carriles) {
+  const puntos = [];
+  for (let z = -150; z > -cfg.meta + 150; z -= 200) {
+    const a = Math.floor(Math.random() * 4), b = (a + 1 + Math.floor(Math.random() * 3)) % 4; // dos carriles distintos
+    for (const k of [a, b]) puntos.push({ x: carriles[k], z, mx: carriles[k] + carretera.centro(z) });
+  }
+  return puntos;
+}
+
+class Cajas {
+  // puntos: [{ x, z, mx }]  (x, z = dónde se recoge; mx = dónde se dibuja, si la carretera tiene curvas)
+  constructor(escena, puntos) {
+    this.lista = [];
+    const geo = new THREE.BoxGeometry(1.7, 1.7, 1.7);
+    const mat = new THREE.MeshLambertMaterial({ color: 0xffc400, emissive: 0x664400 });
+    // columna de luz amarilla: se ve desde lejos aunque haya niebla (fog: false)
+    const geoLuz = new THREE.CylinderGeometry(0.3, 0.3, 16, 8);
+    const matLuz = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.4, fog: false });
+    for (const p of puntos) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(p.mx === undefined ? p.x : p.mx, 1.6, p.z);
+      const luz = new THREE.Mesh(geoLuz, matLuz);
+      luz.position.y = 8;
+      m.add(luz);
+      escena.add(m);
+      this.lista.push({ m, x: p.x, z: p.z, vuelve: 0 });
+    }
+  }
+
+  // Devuelve true si el coche ha recogido una caja en este fotograma
+  actualizar(dt, tiempo, coche, puedeRecoger) {
+    let recogida = false;
+    for (const c of this.lista) {
+      c.m.rotation.y += dt * 2.2;
+      c.m.position.y = 1.6 + Math.sin(tiempo * 3 + c.x) * 0.25;
+      if (c.vuelve > 0) { // recogida: aparece de nuevo cuando pasa el tiempo
+        if ((c.vuelve -= dt) <= 0) c.m.visible = true;
+        continue;
+      }
+      if (puedeRecoger && !recogida && Math.hypot(coche.x - c.x, coche.z - c.z) < CAJA_RADIO) {
+        c.m.visible = false;
+        c.vuelve = CAJA_VUELVE;
+        recogida = true;
+      }
+    }
+    return recogida;
+  }
+}
 
 // ===== js/circuitos/pista.js =====
 // Geometría de un circuito cerrado: puntos a lo largo de la pista, mallas 3D y consultas
@@ -1489,6 +1649,17 @@ function ocultarMensaje() {
   document.body.classList.remove('mensaje');
 }
 
+// Objeto que llevas (vacío = ninguno)
+function mostrarObjeto(texto) { $('objeto').textContent = texto; }
+
+// Aviso corto en pantalla (se borra solo)
+let temporizadorAlerta = null;
+function mostrarAlerta(texto) {
+  $('alerta').textContent = texto;
+  clearTimeout(temporizadorAlerta);
+  temporizadorAlerta = setTimeout(() => { $('alerta').textContent = ''; }, 2000);
+}
+
 // Marcador de las carreras en circuito
 function actualizarHudCarrera(d) {
   $('tiempo').textContent = formatoTiempo(d.tiempo);
@@ -1521,6 +1692,8 @@ class Partida {
     this.coche.reiniciar(2, 0);
     this.escena.add(this.coche.modelo);
 
+    this.cajas = new Cajas(this.escena, cajasDeCarretera(cfg, this.carretera, CARRILES));
+    this.poderes = new Poderes(this.coche.modelo);
     this.vidas = VIDAS;
     this.tiempo = 0;
     this.estado = 'cuenta';
@@ -1536,7 +1709,7 @@ class Partida {
     ocultarMensaje();
   }
 
-  destruir() { this.quitarOyente(); sonido.motorParar(); }
+  destruir() { this.quitarOyente(); sonido.motorParar(); this.poderes.limpiar(); }
 
   // ---------- Bucle ----------
   actualizar(dt) {
@@ -1568,7 +1741,7 @@ class Partida {
       return;
     }
     const n = Math.ceil(this.cuenta);
-    if (n !== this.ultimoNum) { this.ultimoNum = n; mostrarMensaje(`<h1>${n}</h1>`); sonido.pitido(false); }
+    if (n !== this.ultimoNum) { this.ultimoNum = n; mostrarMensaje(`<h1>${n}</h1><p>Recoge las cajas amarillas · pulsa E para usar el objeto</p>`); sonido.pitido(false); }
   }
 
   jugar(dt) {
@@ -1576,7 +1749,7 @@ class Partida {
     if (this.tYa > 0 && (this.tYa -= dt) <= 0) ocultarMensaje();
     c.vx += this.carretera.fuerza(c.z, c.vf) * dt; // las curvas empujan hacia fuera
     const inp = leerControles();
-    c.actualizar(dt, inp);
+    c.actualizar(dt, this.poderes.mandos(dt, inp, c)); // (turbo extra de las cajas)
     sonido.motor(c.vf / c.aj.vTurbo, inp.up || c.turboActivo);
     if (c.turboActivo && !this.turboAntes) sonido.turbo();
     this.turboAntes = c.turboActivo;
@@ -1589,17 +1762,29 @@ class Partida {
     if (this.invuln > 0) {
       this.invuln -= dt;
       c.modelo.visible = this.invuln <= 0 || Math.floor(this.invuln * 8) % 2 === 0; // parpadeo
+    } else if (this.poderes.protegido(dt)) { /* con escudo atraviesas el tráfico */
     } else if (this.trafico.chocaCon(c)) {
       this.destruirCoche();
       return;
     }
+    if (this.cajas.actualizar(dt, this.tiempo, c, true)) this.poderes.recoger(['escudo', 'turbo', 'rayo']);
     if (-c.z >= this.cfg.meta) this.ganar();
+  }
+
+  // E: usar el objeto. El rayo destruye el tráfico que tienes delante.
+  usarObjeto() {
+    if (this.estado !== 'jugando') return;
+    if (this.poderes.usar() !== 'rayo') return;
+    const c = this.coche;
+    for (const q of this.trafico.destruirDelante(c.z).slice(0, 6)) this.explosion(q.x, q.z, 0, 0);
+    sonido.choque();
   }
 
   // ---------- Morir y reaparecer ----------
   destruirCoche() {
     const c = this.coche;
     this.vidas--;
+    this.poderes.perderEfectos();
     this.estado = 'muerto';
     this.espera = T_RESPAWN;
     this.carrilMuerte = Math.max(-2, Math.min(1, Math.round((c.x - 2) / 4))) * 4 + 2; // carril más cercano
@@ -1666,6 +1851,7 @@ class Partida {
 
   // ---------- Pausa (Esc) ----------
   alTecla(codigo) {
+    if (codigo === 'KeyE') return this.usarObjeto();
     if (codigo !== 'Escape') return;
     if (this.estado === 'pausa') {
       this.estado = this.antes;
@@ -1833,6 +2019,7 @@ class Sala {
     this.jugadores = new Map();     // id -> jugador (yo incluido)
     this.circuito = 1;
     this.enCarrera = false;
+    this.alRayo = () => {};          // otro jugador te ha lanzado un rayo
     this.alCambiar = () => {};      // cambió la lista de jugadores, los "listo" o el circuito
     this.alEmpezar = () => {};      // el anfitrión empezó la carrera
     this.alCerrar = () => {};       // se perdió la conexión (recibe el motivo)
@@ -1894,6 +2081,7 @@ class Sala {
     if (m.t === 'listo') { j.listo = !!m.v; this.difundir(this.mensajeSala()); this.alCambiar(); }
     else if (m.t === 'pos' && m.e) { j.ult = m.e; j.ver++; }
     else if (m.t === 'fin' && j.fin === null && typeof m.tiempo === 'number') { j.fin = m.tiempo; j.ver++; }
+    else if (m.t === 'rayo') { this.difundir({ t: 'rayo' }, c.peer); this.alRayo(); } // el anfitrión lo reparte a todos los demás y lo sufre él también
   }
 
   admitir(c, pers) {
@@ -1972,6 +2160,7 @@ class Sala {
   alMensajeDeAnfitrion(m) {
     if (this.cerrada || !m) return;
     if (m.t === 'sala') this.aplicarSala(m);
+    else if (m.t === 'rayo') this.alRayo();
     else if (m.t === 'empezar') {
       this.enCarrera = true;
       this.reiniciarDatos();
@@ -2018,6 +2207,12 @@ class Sala {
       const todos = [...this.jugadores.values()].filter(j => j.ult).map(j => ({ id: j.id, ...j.ult, fin: j.fin }));
       this.difundir({ t: 'estado', p: todos });
     } else this.mandar(this.connAnfitrion, { t: 'pos', e: p });
+  }
+
+  // Lanzas un rayo: el resto de jugadores van frenados unos segundos
+  enviarRayo() {
+    if (this.esAnfitrion) this.difundir({ t: 'rayo' });
+    else this.mandar(this.connAnfitrion, { t: 'rayo' });
   }
 
   enviarFin(tiempo) {
@@ -2146,6 +2341,10 @@ class Carrera {
     this.rocas = new Rocas(this.escena, this.pista, INTERVALO_ROCAS[cfg.dificultad] || 7, cfg.semilla + 99);
     this.rocas.alAvisar = () => sonido.aviso();
     this.rocas.alAterrizar = roca => this.golpeRoca(roca);
+    this.cajas = new Cajas(this.escena, cajasDePista(this.pista));
+    this.poderes = new Poderes(this.coche.modelo);
+    this.lentoIA = 0;     // segundos que los rivales del ordenador van frenados por tu rayo
+    if (red) red.alRayo = () => this.poderes.frenar(); // otro jugador te lanza un rayo
     this.obst = this.pista.obstaculos; // obstáculos fijos + rocas caídas (se actualiza en cada fotograma)
     this.minimapa = new Minimapa(document.getElementById('minimapa'), this.pista);
 
@@ -2171,7 +2370,7 @@ class Carrera {
     ocultarMensaje();
   }
 
-  destruir() { this.quitarOyente(); sonido.motorParar(); }
+  destruir() { this.quitarOyente(); sonido.motorParar(); this.poderes.limpiar(); if (this.red) this.red.alRayo = () => {}; }
 
   crearRivales(n, slotJ, pers) {
     const slots = [0, 1, 2, 3, 4, 5, 6, 7].filter(s => s !== slotJ);
@@ -2205,6 +2404,7 @@ class Carrera {
     for (const r of this.rivales) {
       const antes = r.fin;
       r.actualizar(dt, this.obst, this.tiempo);
+      if (this.lentoIA > 0) { r.coche.vx *= 0.985; r.coche.vz *= 0.985; } // rayo: la IA va frenada
       const lat = P.lateral(r.idx, r.coche.x, r.coche.z);
       if (Math.abs(lat) > P.half - 0.8) this.muro(lat, Math.sign(lat), r.coche, r.idx);
       this.chocarObstaculos(r.coche, false); // los rivales solo rebotan
@@ -2273,6 +2473,7 @@ class Carrera {
     else if (this.estado === 'corriendo') this.correr(dt);
     else if (this.estado === 'muerto') this.esperar(dt);
     else if (this.estado === 'fin') c.actualizar(dt, {});
+    if (this.lentoIA > 0) this.lentoIA -= dt;
     if (this.estado !== 'cuenta') {
       this.rocas.actualizar(dt, this.tiempo, this.estado === 'corriendo', [{ idx: this.idx, vf: c.vf }, ...this.rivales.map(r => ({ idx: r.idx, vf: r.coche.vf }))]);
       this.obst = this.pista.obstaculos.concat(this.rocas.obstaculos());
@@ -2305,14 +2506,14 @@ class Carrera {
       return;
     }
     const n = Math.ceil(this.cuenta);
-    if (n !== this.ultimoNum) { this.ultimoNum = n; mostrarMensaje(`<h1>${n}</h1>`); sonido.pitido(false); }
+    if (n !== this.ultimoNum) { this.ultimoNum = n; mostrarMensaje(`<h1>${n}</h1><p>Recoge las cajas amarillas · pulsa E para usar el objeto</p>`); sonido.pitido(false); }
   }
 
   correr(dt) {
     const c = this.coche, P = this.pista;
     if (this.tYa > 0 && (this.tYa -= dt) <= 0) ocultarMensaje();
     const inp = leerControles();
-    c.actualizar(dt, inp);
+    c.actualizar(dt, this.poderes.mandos(dt, inp, c)); // (turbo extra y frenazo del rayo)
     sonido.motor(c.vf / c.aj.vTurbo, inp.up || c.turboActivo);
     if (c.turboActivo && !this.turboAntes) sonido.turbo();
     this.turboAntes = c.turboActivo;
@@ -2329,7 +2530,24 @@ class Carrera {
     if (this.invuln > 0) {
       this.invuln -= dt;
       c.modelo.visible = this.invuln <= 0 || Math.floor(this.invuln * 8) % 2 === 0; // parpadeo
+    } else if (this.poderes.protegido(dt)) { /* con escudo atraviesas los obstáculos */
     } else this.chocarObstaculos();
+    if (this.cajas.actualizar(dt, this.tiempo, c, true)) this.recogerObjeto();
+  }
+
+  // ---------- Objetos ----------
+  recogerObjeto() {
+    // el rayo solo sirve si hay alguien a quien frenar: coches de la IA u otros jugadores
+    const hayRivales = this.rivales.length > 0 || this.remotos.size > 0;
+    this.poderes.recoger(hayRivales ? ['escudo', 'turbo', 'rayo'] : ['escudo', 'turbo']);
+  }
+
+  usarObjeto() {
+    if (this.estado !== 'corriendo') return;
+    if (this.poderes.usar() === 'rayo') {
+      this.lentoIA = 3;                      // frena a los coches del ordenador
+      if (this.red) this.red.enviarRayo();   // y a los demás jugadores
+    }
   }
 
   // Valla: te devuelve a la pista, te frena un poco y te gira hacia la dirección de la pista
@@ -2368,7 +2586,7 @@ class Carrera {
   golpeRoca(roca) {
     const c = this.coche, cerca = k => Math.hypot(k.x - roca.x, k.z - roca.z);
     if (cerca(c) < 70) sonido.roca();
-    if (this.estado === 'corriendo' && this.invuln <= 0 && cerca(c) < roca.r + 1.6) this.morir(false);
+    if (this.estado === 'corriendo' && this.invuln <= 0 && this.poderes.escudo <= 0 && cerca(c) < roca.r + 1.6) this.morir(false);
     for (const r of this.rivales) if (cerca(r.coche) < roca.r + 1.6) { r.coche.vx *= 0.2; r.coche.vz *= 0.2; }
   }
 
@@ -2413,6 +2631,7 @@ class Carrera {
     const c = this.coche;
     this.estado = 'muerto';
     sonido.choque();
+    this.poderes.perderEfectos();
     this.espera = T_REAPARECER;
     this.cae = cae;
     this.vy = 0;
@@ -2448,6 +2667,7 @@ class Carrera {
 
   // ---------- Pausa (Esc) ----------
   alTecla(codigo) {
+    if (codigo === 'KeyE') return this.usarObjeto();
     if (codigo !== 'Escape') return;
     if (this.red) return this.menuRed(); // con otros jugadores la carrera no se para
     if (this.estado === 'pausa') {
@@ -2683,7 +2903,7 @@ function menuPrincipal() {
   pararJuego();
   cerrarSala();
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 8 · cajas con objetos en todos los modos</p>', [
     { texto: 'Solitario', alClick: menuNiveles },
     { texto: 'Multijugador', alClick: menuMultijugador },
     { texto: 'Garaje', alClick: abrirGaraje },

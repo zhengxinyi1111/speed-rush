@@ -91,6 +91,7 @@ body.mensaje #tactil { display: none; }
 #garaje .muestra.bloq { display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
 #mensaje > :first-child { margin-top: auto; }
 #mensaje > :last-child { margin-bottom: auto; }
+#mensaje h2 { font-size: 22px; margin: 12px 0 4px; }
 
 #info { top: calc(14px + env(safe-area-inset-top, 0px)); }
 #progreso { top: calc(18px + env(safe-area-inset-top, 0px)); }
@@ -1390,6 +1391,7 @@ class Poderes {
     this.objeto = posibles[Math.floor(Math.random() * posibles.length)];
     sonido.punto();
     this.texto();
+    contarLogro('cajas');
   }
 
   texto() {
@@ -1405,6 +1407,7 @@ class Poderes {
     else if (o === 'turbo') this.impulso = 3;
     sonido.poder();
     this.texto();
+    if (o === 'rayo') contarLogro('rayos');
     return o;
   }
 
@@ -2094,10 +2097,10 @@ function mostrarMonedas(n) { $('monedas').textContent = '🪙 ' + n; }
 
 // Aviso corto en pantalla (se borra solo)
 let temporizadorAlerta = null;
-function mostrarAlerta(texto) {
+function mostrarAlerta(texto, ms = 2000) {
   $('alerta').textContent = texto;
   clearTimeout(temporizadorAlerta);
-  temporizadorAlerta = setTimeout(() => { $('alerta').textContent = ''; }, 2000);
+  temporizadorAlerta = setTimeout(() => { $('alerta').textContent = ''; }, ms);
 }
 
 // Marcador de las carreras en circuito
@@ -2106,6 +2109,85 @@ function actualizarHudCarrera(d) {
   $('carrera').textContent = d.texto || ('Vuelta ' + d.vuelta + '/' + d.vueltas + ' · ' + d.pos + 'º/' + d.total);
   $('vel').textContent = Math.round(d.kmh) + ' km/h';
   $('turbo-barra').style.width = d.turbo * 100 + '%';
+}
+
+// ===== js/ui/logros.js =====
+// Logros: retos que dan monedas. Se cuentan cosas (carreras, monedas, cajas...) y al llegar a la meta del reto se premia.
+
+const CLAVE_LOGROS = 'speedrush.logros';
+let memoriaLogros = null; // copia en memoria por si el navegador no deja guardar
+
+// stat = lo que se cuenta · meta = cuántas veces · premio = monedas
+const LOGROS = [
+  { id: 'meta1', nombre: 'Primera meta', texto: 'Termina una carrera en un circuito', stat: 'carreras', meta: 1, premio: 10 },
+  { id: 'meta10', nombre: 'Piloto', texto: 'Termina 10 carreras en circuito', stat: 'carreras', meta: 10, premio: 40 },
+  { id: 'primero1', nombre: 'Campeón', texto: 'Llega primero contra otros coches', stat: 'primeros', meta: 1, premio: 20 },
+  { id: 'primero10', nombre: 'Rey de la pista', texto: 'Llega primero 10 veces', stat: 'primeros', meta: 10, premio: 80 },
+  { id: 'monedas50', nombre: 'Coleccionista', texto: 'Recoge 50 monedas de la pista', stat: 'monedas', meta: 50, premio: 20 },
+  { id: 'monedas300', nombre: 'Tesorero', texto: 'Recoge 300 monedas de la pista', stat: 'monedas', meta: 300, premio: 60 },
+  { id: 'cajas10', nombre: 'Cazador de cajas', texto: 'Recoge 10 cajas amarillas', stat: 'cajas', meta: 10, premio: 15 },
+  { id: 'cajas50', nombre: 'Almacén ambulante', texto: 'Recoge 50 cajas amarillas', stat: 'cajas', meta: 50, premio: 40 },
+  { id: 'rayos5', nombre: 'Rayo justiciero', texto: 'Usa el rayo 5 veces', stat: 'rayos', meta: 5, premio: 20 },
+  { id: 'nivel1', nombre: 'A la carretera', texto: 'Gana un nivel del solitario', stat: 'niveles', meta: 1, premio: 15 },
+  { id: 'nivel5', nombre: 'Experto en rutas', texto: 'Gana 5 niveles distintos del solitario', stat: 'niveles', meta: 5, premio: 40 },
+  { id: 'nivel9', nombre: 'Leyenda del asfalto', texto: 'Gana los 9 niveles del solitario', stat: 'niveles', meta: 9, premio: 100 },
+  { id: 'perfecto', nombre: 'Intocable', texto: 'Gana un nivel del solitario sin perder ninguna vida', stat: 'perfectos', meta: 1, premio: 30 },
+  { id: 'circuitos5', nombre: 'Viajero', texto: 'Termina 5 circuitos distintos', stat: 'circuitos', meta: 5, premio: 30 },
+  { id: 'circuitos20', nombre: 'Trotamundos', texto: 'Termina 20 circuitos distintos', stat: 'circuitos', meta: 20, premio: 100 },
+  { id: 'noche', nombre: 'Piloto de noche', texto: 'Termina un circuito de noche', stat: 'noche', meta: 1, premio: 20 },
+  { id: 'tormenta', nombre: 'Bajo la tormenta', texto: 'Termina un circuito con tormenta', stat: 'tormenta', meta: 1, premio: 20 },
+  { id: 'fuego', nombre: 'Domador del fuego', texto: 'Termina un circuito de fuego', stat: 'fuego', meta: 1, premio: 20 },
+  { id: 'record1', nombre: 'Contrarrelojista', texto: 'Consigue un récord en la contrarreloj', stat: 'records', meta: 1, premio: 15 },
+  { id: 'record5', nombre: 'Cazarrécords', texto: 'Consigue 5 récords distintos en la contrarreloj', stat: 'records', meta: 5, premio: 50 },
+  { id: 'compra1', nombre: 'De compras', texto: 'Compra una pieza en la tienda del garaje', stat: 'compras', meta: 1, premio: 10 },
+];
+
+function leerLogros() {
+  if (memoriaLogros) return memoriaLogros;
+  try {
+    const p = JSON.parse(localStorage.getItem(CLAVE_LOGROS) || '{}') || {};
+    memoriaLogros = { stats: p.stats || {}, listas: p.listas || {}, hechos: p.hechos || {} };
+  } catch (e) { memoriaLogros = { stats: {}, listas: {}, hechos: {} }; }
+  return memoriaLogros;
+}
+
+function guardarLogros(d) {
+  try { localStorage.setItem(CLAVE_LOGROS, JSON.stringify(d)); } catch (e) { /* sin guardado */ }
+}
+
+// Mira si algún logro se ha cumplido: da las monedas y avisa en pantalla
+function comprobarLogros(d) {
+  let monedas = 0;
+  for (const l of LOGROS) {
+    if (d.hechos[l.id] || (d.stats[l.stat] || 0) < l.meta) continue;
+    d.hechos[l.id] = true;
+    monedas = sumarMonedas(l.premio);
+    mostrarAlerta('🏅 Logro: ' + l.nombre + ' · +' + l.premio + ' 🪙', 4500);
+    sonido.victoria();
+  }
+  if (monedas) mostrarMonedas(monedas);
+  guardarLogros(d);
+}
+
+// Suma n a una cuenta ("carreras", "monedas"...)
+function contarLogro(stat, n = 1) {
+  const d = leerLogros();
+  d.stats[stat] = (d.stats[stat] || 0) + n;
+  comprobarLogros(d);
+}
+
+// Anota algo distinto de lo que ya había (circuitos distintos, niveles distintos...): solo suma si es nuevo
+function contarDistinto(stat, valor) {
+  const d = leerLogros();
+  const lista = d.listas[stat] || (d.listas[stat] = []);
+  if (!lista.includes(valor)) { lista.push(valor); d.stats[stat] = lista.length; }
+  comprobarLogros(d);
+}
+
+// Para la pantalla de logros: cada logro con su progreso y si está hecho
+function estadoLogros() {
+  const d = leerLogros();
+  return LOGROS.map(l => ({ ...l, hecho: !!d.hechos[l.id], actual: Math.min(l.meta, d.stats[l.stat] || 0) }));
 }
 
 // ===== js/solitario/partida.js =====
@@ -2238,7 +2320,7 @@ class Partida {
     }
     if (this.cajas.actualizar(dt, this.tiempo, c, true)) this.poderes.recoger(['escudo', 'turbo', 'rayo']);
     const nm = this.monedas.actualizar(dt, this.tiempo, c, true);
-    if (nm) { mostrarMonedas(sumarMonedas(nm)); sonido.moneda(); }
+    if (nm) { mostrarMonedas(sumarMonedas(nm)); sonido.moneda(); contarLogro('monedas', nm); }
     if (-c.z >= this.cfg.meta) this.ganar();
   }
 
@@ -2316,6 +2398,8 @@ class Partida {
     sonido.victoria();
     const r = registrarVictoria(this.cfg.id, this.tiempo, NIVELES.length);
     mostrarMonedas(sumarMonedas(30)); // premio por llegar a meta
+    contarDistinto('niveles', this.cfg.id);
+    if (this.vidas === VIDAS) contarLogro('perfectos');
     const botones = [];
     if (this.siguiente) botones.push({ texto: 'Siguiente nivel', alClick: () => this.siguiente() });
     botones.push({ texto: 'Reintentar', alClick: () => this.reiniciar() }, { texto: 'Menú', alClick: () => this.salir() });
@@ -2776,6 +2860,80 @@ class Remoto {
   }
 }
 
+// ===== js/circuitos/fantasma.js =====
+// Contrarreloj: se graba tu mejor carrera de cada circuito y se repite como un coche fantasma.
+
+const CLAVE_FANTASMA = 'speedrush.fantasmas';
+const PASO_FANTASMA = 0.1; // segundos entre una posición grabada y la siguiente
+let memoriaFantasmas = null; // copia en memoria por si el navegador no deja guardar
+
+function leerTodos() {
+  if (memoriaFantasmas) return memoriaFantasmas;
+  try { memoriaFantasmas = JSON.parse(localStorage.getItem(CLAVE_FANTASMA) || '{}') || {}; } catch (e) { memoriaFantasmas = {}; }
+  return memoriaFantasmas;
+}
+
+// Mejor carrera guardada de un circuito: { t: tiempo, d: [x, z, giro, x, z, giro, ...] } o undefined
+function cargarRecord(idCircuito) { return leerTodos()[idCircuito]; }
+
+function guardarRecord(idCircuito, tiempo, datos) {
+  const todos = leerTodos();
+  todos[idCircuito] = { t: tiempo, d: datos };
+  try { localStorage.setItem(CLAVE_FANTASMA, JSON.stringify(todos)); } catch (e) { /* sin guardado */ }
+}
+
+// Récords de varios circuitos a la vez (para enseñarlos en los menús)
+function tiempoRecord(idCircuito) { const r = cargarRecord(idCircuito); return r ? r.t : undefined; }
+
+// Todos los récords: { idCircuito: tiempo }
+function todosLosRecords() {
+  const todos = leerTodos(), r = {};
+  for (const id of Object.keys(todos)) r[id] = todos[id].t;
+  return r;
+}
+
+class Grabador {
+  constructor() { this.t = 0; this.muestras = []; }
+
+  grabar(dt, coche) {
+    this.t += dt;
+    while (this.muestras.length / 3 * PASO_FANTASMA <= this.t) {
+      this.muestras.push(Math.round(coche.x * 10) / 10, Math.round(coche.z * 10) / 10, Math.round(coche.yaw * 100) / 100);
+    }
+  }
+
+  datos() { return this.muestras.slice(); }
+}
+
+class Fantasma {
+  constructor(escena, pers, datos) {
+    this.datos = datos;
+    this.n = Math.floor(datos.length / 3);
+    this.x = datos[0]; this.z = datos[1];
+    this.modelo = crearModeloCoche(pers);
+    if (this.modelo.traverse) this.modelo.traverse(o => { // semitransparente para distinguirlo de un coche de verdad
+      if (!o.material) return;
+      const poner = m => { const c = m.clone(); c.transparent = true; c.opacity = 0.4; c.depthWrite = false; return c; };
+      o.material = Array.isArray(o.material) ? o.material.map(poner) : poner(o.material);
+    });
+    escena.add(this.modelo);
+    this.actualizar(0);
+  }
+
+  // t = segundos desde la salida
+  actualizar(t) {
+    const d = this.datos, f = Math.max(0, t) / PASO_FANTASMA;
+    const i = Math.min(this.n - 1, Math.floor(f));
+    const j = Math.min(this.n - 1, i + 1), k = Math.min(1, f - i);
+    let dy = d[j * 3 + 2] - d[i * 3 + 2];
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy)); // el camino corto entre dos ángulos
+    this.x = d[i * 3] + (d[j * 3] - d[i * 3]) * k;
+    this.z = d[i * 3 + 1] + (d[j * 3 + 1] - d[i * 3 + 1]) * k;
+    this.modelo.position.set(this.x, 0, this.z);
+    this.modelo.rotation.y = d[i * 3 + 2] + dy * k;
+  }
+}
+
 // ===== js/circuitos/carrera.js =====
 // Una carrera en circuito: vueltas, puntos de control, choques, revivir y minimapa.
 // Estados: cuenta -> corriendo <-> muerto -> fin   (y pausa en cualquier momento)
@@ -2786,7 +2944,7 @@ const V_CHOQUE = 22; // m/s (~80 km/h): más rápido que esto, un obstáculo des
 
 class Carrera {
   // red = la sala multijugador (o null si no hay): con ella aparecen los coches de los demás jugadores
-  constructor(cfg, camara, reiniciar, salir, pers, nRivales = 0, red = null) {
+  constructor(cfg, camara, reiniciar, salir, pers, nRivales = 0, red = null, opciones = {}) {
     this.cfg = cfg;
     this.camara = camara;
     this.reiniciar = reiniciar;
@@ -2854,6 +3012,11 @@ class Carrera {
     this.rivales = this.crearRivales(nRivales, slotJ, pers);
     this.colocarEnSalida(slotJ);
     if (red) this.sincronizarRemotos();
+    // Contrarreloj: corres solo y, si ya hay un récord, ves el coche fantasma de tu mejor carrera
+    this.contra = !!opciones.contrarreloj;
+    this.record = this.contra ? cargarRecord(cfg.id) : null;
+    this.grabador = this.contra ? new Grabador() : null;
+    this.fantasma = this.record ? new Fantasma(this.escena, pers, this.record.d) : null;
     this.camara.fov = 62;
     this.moverCamara(10); // coloca la cámara detrás del coche desde el principio
     this.quitarOyente = alPulsar(c => this.alTecla(c));
@@ -2968,6 +3131,10 @@ class Carrera {
       this.rocas.actualizar(dt, this.tiempo, this.estado === 'corriendo', [{ idx: this.idx, vf: c.vf }, ...this.rivales.map(r => ({ idx: r.idx, vf: r.coche.vf }))]);
       this.obst = this.pista.obstaculos.concat(this.rocas.obstaculos());
       this.tiempo += dt; // el reloj de la carrera sigue aunque estés destruido o hayas llegado
+      if (this.contra) {
+        if (this.tFinal === null) this.grabador.grabar(dt, c);
+        if (this.fantasma) this.fantasma.actualizar(this.tiempo);
+      }
       this.moverRivales(dt);
     }
     this.reloj += dt;
@@ -2984,7 +3151,7 @@ class Carrera {
       vuelta: Math.min(this.vuelta, this.cfg.vueltas), vueltas: this.cfg.vueltas,
       pos: this.posicion(), total: this.totalCoches(), texto: this.textoPunto(),
     });
-    this.minimapa.dibujar([...this.rivales.map(r => ({ x: r.coche.x, z: r.coche.z, color: r.color, propio: false })),
+    this.minimapa.dibujar([...(this.fantasma ? [{ x: this.fantasma.x, z: this.fantasma.z, color: '#9ad7ff', propio: false }] : []), ...this.rivales.map(r => ({ x: r.coche.x, z: r.coche.z, color: r.color, propio: false })),
       ...[...this.remotos.values()].map(r => ({ x: r.x, z: r.z, color: r.color, propio: false })),
       { x: c.x, z: c.z, color: '#ffd23f', propio: true }]);
   }
@@ -3027,7 +3194,7 @@ class Carrera {
     } else this.chocarObstaculos();
     if (this.cajas.actualizar(dt, this.tiempo, c, true)) this.recogerObjeto();
     const nm = this.monedas.actualizar(dt, this.tiempo, c, true);
-    if (nm) { mostrarMonedas(sumarMonedas(nm)); sonido.moneda(); }
+    if (nm) { mostrarMonedas(sumarMonedas(nm)); sonido.moneda(); contarLogro('monedas', nm); }
   }
 
   // ---------- Objetos ----------
@@ -3111,6 +3278,11 @@ class Carrera {
   // En punto a punto no hay vueltas: se muestran los metros que faltan
   textoPunto() {
     const P = this.pista;
+    if (this.contra) {
+      const rec = this.record ? 'Récord ' + formatoTiempo(this.record.t, 3) : '¡primer intento!';
+      return (P.cerrado ? 'Vuelta ' + Math.min(this.vuelta, this.cfg.vueltas) + '/' + this.cfg.vueltas
+        : 'Faltan ' + Math.max(0, Math.round(P.largo * (1 - this.acum / (P.n - 1)))) + ' m') + ' · ' + rec;
+    }
     if (P.cerrado) return undefined;
     return 'Faltan ' + Math.max(0, Math.round(P.largo * (1 - this.acum / (P.n - 1)))) + ' m · ' + this.posicion() + 'º/' + this.totalCoches();
   }
@@ -3175,11 +3347,46 @@ class Carrera {
   }
 
   // ---------- Final ----------
-  terminar() {
+  // Contrarreloj: se guarda la carrera si es tu mejor tiempo y se enseña la diferencia con el récord
+  terminarContra() {
     this.estado = 'fin';
     this.tFinal = this.tiempo;
     sonido.victoria();
-    this.premio = [40, 25, 15][this.posicion() - 1] || 8; // premio según tu posición al llegar
+    const previo = this.record ? this.record.t : null;
+    const nuevo = previo === null || this.tFinal < previo;
+    if (nuevo) { guardarRecord(this.cfg.id, this.tFinal, this.grabador.datos()); contarDistinto('records', this.cfg.id); }
+    this.logrosDeCircuito();
+    this.premio = nuevo ? 25 : 5; // pocas monedas para que no se pueda abusar
+    mostrarMonedas(sumarMonedas(this.premio));
+    const linea = previo === null ? '🏆 ¡Primer récord guardado!'
+      : nuevo ? `🏆 ¡Nuevo récord! Mejoras ${formatoTiempo(previo - this.tFinal, 3)} (antes ${formatoTiempo(previo, 3)})`
+        : `Te faltaron ${formatoTiempo(this.tFinal - previo, 3)} para el récord (${formatoTiempo(previo, 3)})`;
+    mostrarMensaje(`<h1>¡META!</h1><p>Tiempo: ${formatoTiempo(this.tFinal, 3)}</p><p>${linea}</p><p>+${this.premio} 🪙</p>` +
+      (nuevo ? '<p>La próxima vez correrás contra este fantasma</p>' : ''), [
+      { texto: 'Intentar otra vez', alClick: () => this.reiniciar() },
+      { texto: 'Menú', alClick: () => this.salir() },
+    ]);
+  }
+
+  // Logros por terminar un circuito (el tipo de paisaje también cuenta)
+  logrosDeCircuito() {
+    const cfg = this.cfg;
+    contarLogro('carreras');
+    contarDistinto('circuitos', cfg.id);
+    if (cfg.noche) contarLogro('noche');
+    if (cfg.clima === 'tormenta') contarLogro('tormenta');
+    if (cfg.clima === 'brasas') contarLogro('fuego');
+  }
+
+  terminar() {
+    if (this.contra) return this.terminarContra();
+    this.estado = 'fin';
+    this.tFinal = this.tiempo;
+    sonido.victoria();
+    const pos = this.posicion();
+    this.premio = [40, 25, 15][pos - 1] || 8; // premio según tu posición al llegar
+    this.logrosDeCircuito();
+    if (pos === 1 && this.totalCoches() > 1) contarLogro('primeros');
     mostrarMonedas(sumarMonedas(this.premio));
     if (this.red) this.red.enviarFin(this.tiempo);
     this.mostrarResultados();
@@ -3377,6 +3584,7 @@ class Garaje {
           if (!estaDesbloqueado(clave, v)) { // comprar
             const r = comprar(clave, v);
             if (!r.ok) { aviso.textContent = 'Te faltan ' + r.falta + ' 🪙 para comprarlo (cuesta ' + precio + '). ¡Sigue corriendo!'; return; }
+            contarLogro('compras');
             aviso.textContent = '¡Comprado! 🎉';
             ponerCandado();
             verSaldo();
@@ -3434,6 +3642,7 @@ document.body.prepend(renderer.domElement);
 const camara = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 400);
 const garaje = new Garaje(renderer); // también hace de fondo del menú
 let partida = null, carrera = null, sala = null;
+let contra = false; // true cuando se eligen circuitos para la contrarreloj
 let modo = 'menu', nivel = 0, circuito = 0, rivales = 3, rivalesIA = 3, practica = 3;
 let enEspera = false; // true mientras se ve la sala de espera (para refrescarla cuando entra o sale alguien)
 
@@ -3456,12 +3665,37 @@ function cerrarSala() {
 function menuPrincipal() {
   pararJuego();
   cerrarSala();
+  contra = false;
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 15 · menú punto a punto numerado 1 a 8</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 17 · logros y récords</p>', [
     { texto: 'Solitario', alClick: menuNiveles },
     { texto: 'Multijugador', alClick: menuMultijugador },
+    { texto: 'Contrarreloj', alClick: menuContrarreloj },
     { texto: 'Garaje', alClick: abrirGaraje },
+    { texto: 'Logros', alClick: menuLogros },
+    { texto: 'Récords', alClick: menuRecords },
     { texto: 'Música', alClick: menuMusica },
+  ]);
+}
+
+// ---------- Logros y récords ----------
+function menuLogros() {
+  const lista = estadoLogros();
+  const hechos = lista.filter(l => l.hecho).length;
+  const filas = lista.map(l => `<tr class="${l.hecho ? 'yo' : ''}"><td>${l.hecho ? '✅' : '🔒'}</td><td>${l.nombre}</td><td style="text-align:left;font-size:.7em;opacity:.85">${l.texto}</td><td>${l.hecho ? 'listo' : l.actual + '/' + l.meta}</td><td>+${l.premio} 🪙</td></tr>`).join('');
+  mostrarMensaje(`<h1>Logros</h1><p>${hechos} de ${lista.length} conseguidos · cada uno da monedas</p><table class="tabla">${filas}</table>`, [
+    { texto: 'Volver', alClick: menuPrincipal },
+  ]);
+}
+
+function menuRecords() {
+  const prog = cargarProgreso(), contra = todosLosRecords();
+  const filaNivel = n => `<tr><td>${n.id} · ${n.nombre}</td><td>${prog.mejores[n.id] !== undefined ? '🏆 ' + formatoTiempo(prog.mejores[n.id], 3) : '—'}</td></tr>`;
+  const filasContra = CIRCUITOS.filter(c => contra[c.id] !== undefined)
+    .map(c => `<tr><td>${escapar(c.nombre)}${c.abierto ? ' (punto a punto)' : ''}</td><td>🏆 ${formatoTiempo(contra[c.id], 3)}</td></tr>`).join('');
+  mostrarMensaje('<h1>Récords</h1><h2>Solitario</h2><table class="tabla">' + NIVELES.map(filaNivel).join('') + '</table>' +
+    '<h2>Contrarreloj</h2>' + (filasContra ? '<table class="tabla">' + filasContra + '</table>' : '<p>Aún no tienes récords. Prueba la Contrarreloj del menú principal.</p>'), [
+    { texto: 'Volver', alClick: menuPrincipal },
   ]);
 }
 
@@ -3561,16 +3795,36 @@ function menuFormato() {
   ]);
 }
 
+// ---------- Contrarreloj: solo contra el fantasma de tu mejor carrera ----------
+function menuContrarreloj() {
+  contra = true;
+  mostrarMensaje('<h1>Contrarreloj</h1><p>Corre solo contra el fantasma de tu mejor carrera</p>', [
+    { texto: 'Circuito con vueltas', alClick: () => menuCircuitos(false) },
+    { texto: 'Punto a punto', alClick: () => menuCircuitos(true) },
+    { texto: 'Volver', alClick: menuPrincipal },
+  ]);
+}
+
+function jugarContrarreloj() {
+  enEspera = false;
+  pararJuego();
+  poner('juego', 'carrera');
+  carrera = new Carrera(CIRCUITOS[circuito], camara, jugarContrarreloj, menuPrincipal, cargarPers(), 0, null, { contrarreloj: true });
+}
+
+// 🏆 mejor tiempo guardado de un circuito (solo en la contrarreloj)
+const marcaRecord = c => { const t = contra ? tiempoRecord(c.id) : undefined; return t === undefined ? '' : '  🏆 ' + formatoTiempo(t, 3); };
+
 function menuCircuitos(abierto, ia = false) {
   const rv = ia ? rivalesIA + (rivalesIA > 1 ? ' coches' : ' coche') + ' de la IA' : rivales ? rivales + (rivales > 1 ? ' rivales' : ' rival') + ' del ordenador (solo si estás solo en la sala)' : 'sin rivales del ordenador';
   // Con vueltas: se elige el paisaje (se muestra el "Difícil" de cada uno) y después la dificultad. Punto a punto: directo.
   const lista = CIRCUITOS.filter(c => !!c.abierto === abierto && (abierto || c.dificultad === 'Difícil'));
-  mostrarMensaje('<h1>Elige circuito</h1><p>' + (abierto ? 'De la salida a la meta' : '3 vueltas') + ' · ' + rv + '</p>', [
+  mostrarMensaje('<h1>Elige circuito</h1><p>' + (abierto ? 'De la salida a la meta' : '3 vueltas') + ' · ' + (contra ? 'contra tu fantasma' : rv) + '</p>', [
     ...lista.map((c, i) => ({
-      texto: abierto ? (i + 1) + ' · ' + c.nombre : c.base,
+      texto: abierto ? (i + 1) + ' · ' + c.nombre + marcaRecord(c) : c.base,
       alClick: () => (abierto ? elegirCircuito(c, ia) : menuDificultad(c.base, ia)),
     })),
-    { texto: 'Volver', alClick: ia ? menuIA : menuFormato },
+    { texto: 'Volver', alClick: contra ? menuContrarreloj : ia ? menuIA : menuFormato },
   ]);
 }
 
@@ -3579,7 +3833,7 @@ function menuDificultad(base, ia) {
   const descripcion = { 'Fácil': 'un círculo', 'Medio': 'un círculo con un bollo', 'Difícil': 'forma irregular', 'Experto': 'muchas curvas cerradas' };
   mostrarMensaje('<h1>' + escapar(base) + '</h1><p>Elige la dificultad del circuito</p>', [
     ...DIFICULTADES.map(d => ({
-      texto: d + ' · ' + descripcion[d],
+      texto: d + ' · ' + descripcion[d] + marcaRecord(CIRCUITOS.find(c => c.base === base && c.dificultad === d)),
       alClick: () => elegirCircuito(CIRCUITOS.find(c => c.base === base && c.dificultad === d), ia),
     })),
     { texto: 'Volver', alClick: () => menuCircuitos(false, ia) },
@@ -3588,6 +3842,7 @@ function menuDificultad(base, ia) {
 
 function elegirCircuito(c, ia) {
   circuito = CIRCUITOS.indexOf(c);
+  if (contra) return jugarContrarreloj();
   if (ia) { practica = rivalesIA; jugarSinSala(); }
   else if (sala) { sala.cambiarCircuito(c.id); menuEspera(); } // ya hay sala: solo cambia el circuito
   else crearSala();

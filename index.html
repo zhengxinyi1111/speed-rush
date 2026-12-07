@@ -93,6 +93,14 @@ body.mensaje #tactil { display: none; }
 #mensaje > :last-child { margin-bottom: auto; }
 #mensaje h2 { font-size: 22px; margin: 12px 0 4px; }
 
+/* Selector de idioma (arriba a la derecha; se oculta durante las carreras) */
+#idioma-btn { position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; z-index: 30; width: 40px; height: 40px; font-size: 20px; border: 2px solid #fff; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; cursor: pointer; }
+#idioma-lista { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); right: 14px; z-index: 30; display: none; flex-direction: column; gap: 4px; padding: 6px; background: rgba(0,0,0,.85); border: 2px solid #fff; border-radius: 12px; }
+#idioma-lista.abierta { display: flex; }
+#idioma-lista button { font: inherit; font-size: 15px; color: #fff; background: transparent; border: 0; padding: 8px 14px; text-align: left; cursor: pointer; border-radius: 8px; }
+#idioma-lista button.activo { background: #ffd23f; color: #000; }
+body[data-modo="juego"] #idioma-btn, body[data-modo="juego"] #idioma-lista { display: none !important; }
+
 #info { top: calc(14px + env(safe-area-inset-top, 0px)); }
 #progreso { top: calc(18px + env(safe-area-inset-top, 0px)); }
 
@@ -1104,6 +1112,459 @@ function crearEtiqueta(nombre, color) {
   }
 }
 
+// ===== js/ui/idioma.js =====
+// Idiomas: español (el del juego), inglés, chino y catalán.
+// Todos los textos del juego están escritos en español; aquí se traducen al enseñarlos en pantalla.
+// Las frases con números o nombres se escriben como plantillas: "Vuelta {0}/{1}".
+
+const CLAVE_IDIOMA = 'speedrush.idioma';
+const IDIOMAS = [
+  { codigo: 'es', nombre: 'Español' },
+  { codigo: 'en', nombre: 'English' },
+  { codigo: 'zh', nombre: '中文' },
+  { codigo: 'ca', nombre: 'Català' },
+];
+const POSICION = { en: 1, zh: 2, ca: 3 };
+
+// [español, inglés, chino, catalán]
+const FILAS_IDIOMA = [
+["Menú", "Menu", "菜单", "Menú"],
+["Solitario", "Single player", "单人游戏", "Individual"],
+["Multijugador", "Multiplayer", "多人游戏", "Multijugador"],
+["Garaje", "Garage", "车库", "Garatge"],
+["Música", "Music", "音乐", "Música"],
+["Otros", "More", "更多", "Altres"],
+["Volver", "Back", "返回", "Tornar"],
+["Otros juegos", "More games", "更多玩法", "Altres jocs"],
+["Logros", "Achievements", "成就", "Assoliments"],
+["Récords", "Records", "纪录", "Rècords"],
+["Contrarreloj", "Time trial", "计时赛", "Contrarellotge"],
+["Eliminación", "Elimination", "淘汰赛", "Eliminació"],
+["Persecución", "Chase", "追击", "Persecució"],
+["Reto de monedas", "Coin challenge", "金币挑战", "Repte de monedes"],
+["Supervivencia", "Survival", "生存模式", "Supervivència"],
+["Carrera de turbo", "Turbo race", "涡轮竞速", "Cursa de turbo"],
+["Campeonato", "Championship", "锦标赛", "Campionat"],
+["Desafío diario", "Daily challenge", "每日挑战", "Desafiament diari"],
+["Elige nivel", "Choose a level", "选择关卡", "Tria un nivell"],
+["Elige circuito", "Choose a circuit", "选择赛道", "Tria un circuit"],
+["Crear sala", "Create room", "创建房间", "Crear sala"],
+["Unirse a una sala", "Join a room", "加入房间", "Unir-se a una sala"],
+["Jugar con la IA", "Play against the AI", "与电脑对战", "Jugar amb la IA"],
+["Carrera contra coches del ordenador", "Race against computer cars", "与电脑赛车比赛", "Cursa contra cotxes de l'ordinador"],
+["Coches de la IA: {0}", "AI cars: {0}", "电脑赛车:{0}", "Cotxes de la IA: {0}"],
+["Coches rivales: {0}", "Rival cars: {0}", "对手赛车:{0}", "Cotxes rivals: {0}"],
+["Circuito con vueltas", "Circuit with laps", "圈速赛道", "Circuit amb voltes"],
+["Punta a punta", "Point to point", "点到点", "De punta a punta"],
+["punta a punta", "point to point", "点到点", "de punta a punta"],
+["(punta a punta)", "(point to point)", "(点到点)", "(de punta a punta)"],
+["Formato de carrera", "Race format", "比赛形式", "Format de la cursa"],
+["De la salida a la meta", "From start to finish", "从起点到终点", "De la sortida a la meta"],
+["{0} vueltas", "{0} laps", "{0}圈", "{0} voltes"],
+["{0} coches de la IA", "{0} AI cars", "{0}辆电脑赛车", "{0} cotxes de la IA"],
+["{0} coche de la IA", "{0} AI car", "{0}辆电脑赛车", "{0} cotxe de la IA"],
+["{0} rivales del ordenador (solo si estás solo en la sala)", "{0} computer rivals (only if you are alone in the room)", "{0}个电脑对手(仅当房间里只有你时)", "{0} rivals de l'ordinador (només si estàs sol a la sala)"],
+["{0} rival del ordenador (solo si estás solo en la sala)", "{0} computer rival (only if you are alone in the room)", "{0}个电脑对手(仅当房间里只有你时)", "{0} rival de l'ordinador (només si estàs sol a la sala)"],
+["sin rivales del ordenador", "no computer rivals", "没有电脑对手", "sense rivals de l'ordinador"],
+["Elige la dificultad del circuito", "Choose the circuit difficulty", "选择赛道难度", "Tria la dificultat del circuit"],
+["Fácil", "Easy", "简单", "Fàcil"],
+["Medio", "Medium", "中等", "Mitjà"],
+["Difícil", "Hard", "困难", "Difícil"],
+["Experto", "Expert", "专家", "Expert"],
+["un círculo", "a circle", "一个圆圈", "un cercle"],
+["un círculo con un bollo", "a circle with a bump", "带凸起的圆圈", "un cercle amb una bony"],
+["forma irregular", "irregular shape", "不规则形状", "forma irregular"],
+["muchas curvas cerradas", "many tight turns", "很多急弯", "moltes corbes tancades"],
+["circuitos redondos", "round circuits", "圆形赛道", "circuits rodons"],
+["con un bollo", "with a bump", "带凸起", "amb una bony"],
+["formas irregulares", "irregular shapes", "不规则形状", "formes irregulars"],
+["Desierto", "Desert", "沙漠", "Desert"],
+["Montaña", "Mountain", "山地", "Muntanya"],
+["Nieve", "Snow", "雪地", "Neu"],
+["Autopista", "Highway", "高速公路", "Autopista"],
+["Dunas", "Dunes", "沙丘", "Dunes"],
+["Sierra", "Sierra", "山脉", "Serra"],
+["Lago helado", "Frozen lake", "冰湖", "Llac gelat"],
+["Urbano", "Urban", "城市", "Urbà"],
+["Noche", "Night", "夜晚", "Nit"],
+["Tormenta", "Storm", "风暴", "Tempesta"],
+["Lluvia", "Rain", "雨天", "Pluja"],
+["Fuego", "Fire", "烈焰", "Foc"],
+["Ruta del desierto", "Desert route", "沙漠路线", "Ruta del desert"],
+["Paso de montaña", "Mountain pass", "山口", "Pas de muntanya"],
+["Ruta nevada", "Snowy route", "雪地路线", "Ruta nevada"],
+["Ruta urbana", "Urban route", "城市路线", "Ruta urbana"],
+["Ruta nocturna", "Night route", "夜间路线", "Ruta nocturna"],
+["Ruta de tormenta", "Storm route", "风暴路线", "Ruta de tempesta"],
+["Ruta lluviosa", "Rainy route", "雨天路线", "Ruta plujosa"],
+["Ruta de fuego", "Fire route", "烈焰路线", "Ruta de foc"],
+["Rival {0}", "Rival {0}", "对手{0}", "Rival {0}"],
+["(anfitrión)", "(host)", "(房主)", "(amfitrió)"],
+["✔ listo", "✔ ready", "✔ 已准备", "✔ a punt"],
+["PAUSA", "PAUSED", "暂停", "PAUSA"],
+["Continuar", "Continue", "继续", "Continua"],
+["Reiniciar", "Restart", "重新开始", "Reinicia"],
+["Salir", "Exit", "退出", "Surt"],
+["Salir · elegir mapa", "Exit · choose map", "退出 · 选择地图", "Surt · tria el mapa"],
+["Salir · elegir nivel", "Exit · choose level", "退出 · 选择关卡", "Surt · tria el nivell"],
+["MENÚ", "MENU", "菜单", "MENÚ"],
+["La carrera sigue mientras tanto", "The race goes on meanwhile", "比赛仍在继续", "La cursa continua mentrestant"],
+["Elegir otro mapa", "Choose another map", "选择其他地图", "Tria un altre mapa"],
+["Volver a la sala", "Back to the room", "回到房间", "Torna a la sala"],
+["Salir de la sala", "Leave the room", "离开房间", "Surt de la sala"],
+["Elegir circuito", "Choose circuit", "选择赛道", "Tria circuit"],
+["Elegir nivel", "Choose level", "选择关卡", "Tria nivell"],
+["Otra carrera", "Another race", "再来一场", "Una altra cursa"],
+["Intentar otra vez", "Try again", "再试一次", "Torna-ho a provar"],
+["Otra vez", "Again", "再来一次", "Una altra vegada"],
+["Reintentar", "Retry", "重试", "Reintenta"],
+["Siguiente nivel", "Next level", "下一关", "Següent nivell"],
+["Siguiente carrera", "Next race", "下一场比赛", "Següent cursa"],
+["Abandonar", "Give up", "放弃", "Abandona"],
+["¡YA!", "GO!", "出发!", "JA!"],
+["GAME OVER", "GAME OVER", "游戏结束", "JOC ACABAT"],
+["FIN DEL JUEGO", "GAME OVER", "游戏结束", "FI DEL JOC"],
+["¡META!", "FINISH!", "到达终点!", "META!"],
+["¡Carrera terminada!", "Race finished!", "比赛结束!", "Cursa acabada!"],
+["Pos", "Pos", "名次", "Pos"],
+["Piloto", "Driver", "车手", "Pilot"],
+["Tiempo", "Time", "用时", "Temps"],
+["en carrera", "racing", "比赛中", "en cursa"],
+["Carrera", "Race", "比赛", "Cursa"],
+["Total", "Total", "总分", "Total"],
+["Tiempo: {0}", "Time: {0}", "用时:{0}", "Temps: {0}"],
+["+{0} 🪙 por llegar a meta", "+{0} 🪙 for finishing", "到达终点 +{0} 🪙", "+{0} 🪙 per arribar a la meta"],
+["+{0} 🪙 por la distancia", "+{0} 🪙 for the distance", "行驶距离奖励 +{0} 🪙", "+{0} 🪙 per la distància"],
+["Distancia: {0} m", "Distance: {0} m", "距离:{0} 米", "Distància: {0} m"],
+["Mejor: {0}", "Best: {0}", "最佳:{0}", "Millor: {0}"],
+["🏆 ¡Nuevo récord!", "🏆 New record!", "🏆 新纪录!", "🏆 Nou rècord!"],
+["Recoge las cajas amarillas", "Collect the yellow boxes", "收集黄色箱子", "Recull les caixes grogues"],
+["pulsa E para usar el objeto", "press E to use the item", "按E使用道具", "prem E per fer servir l'objecte"],
+["Récord {0}", "Record {0}", "纪录 {0}", "Rècord {0}"],
+["¡primer intento!", "first try!", "第一次尝试!", "primer intent!"],
+["Vuelta {0}/{1}", "Lap {0}/{1}", "第{0}/{1}圈", "Volta {0}/{1}"],
+["Faltan {0} m", "{0} m to go", "还剩 {0} 米", "Falten {0} m"],
+["{0}º/{1}", "#{0}/{1}", "第{0}名/{1}", "{0}º/{1}"],
+["{0}º", "#{0}", "第{0}名", "{0}º"],
+["Copa {0}/{1}", "Cup {0}/{1}", "杯赛 {0}/{1}", "Copa {0}/{1}"],
+["🏆 ¡Primer récord guardado!", "🏆 First record saved!", "🏆 首个纪录已保存!", "🏆 Primer rècord desat!"],
+["🏆 ¡Nuevo récord! Mejoras {0} (antes {1})", "🏆 New record! You improve by {0} (before {1})", "🏆 新纪录!提升了 {0}(之前 {1})", "🏆 Nou rècord! Millores {0} (abans {1})"],
+["Te faltaron {0} para el récord ({1})", "You missed the record by {0} ({1})", "距离纪录还差 {0}({1})", "Et van faltar {0} per al rècord ({1})"],
+["La próxima vez correrás contra este fantasma", "Next time you will race against this ghost", "下次你将和这个幽灵车比赛", "La propera vegada correràs contra aquest fantasma"],
+["Quedan {0} coches", "{0} cars left", "剩下{0}辆车", "Queden {0} cotxes"],
+["sale el último en {0} s", "last one out in {0} s", "最后一名将在 {0} 秒后出局", "surt l'últim d'aquí a {0} s"],
+["⚠ En 5 s sale el último coche", "⚠ In 5 s the last car is out", "⚠ 5秒后最后一名出局", "⚠ D'aquí a 5 s surt l'últim cotxe"],
+["Eras el último de la carrera", "You were last in the race", "你是比赛的最后一名", "Eres l'últim de la cursa"],
+["Has sobrevivido {0} eliminaciones", "You survived {0} eliminations", "你挺过了{0}次淘汰", "Has sobreviscut a {0} eliminacions"],
+["❌ Eliminado: {0}", "❌ Eliminated: {0}", "❌ 被淘汰:{0}", "❌ Eliminat: {0}"],
+["ELIMINADO", "ELIMINATED", "你被淘汰了", "ELIMINAT"],
+["¡GANASTE!", "YOU WON!", "你赢了!", "HAS GUANYAT!"],
+["Eres el último coche en pie", "You are the last car standing", "你是最后留下的赛车", "Ets l'últim cotxe dempeus"],
+["Presa a {0} m", "Target {0} m ahead", "目标距离 {0} 米", "Presa a {0} m"],
+["¡ALCANZADO!", "CAUGHT!", "追上了!", "ATRAPAT!"],
+["Has pillado a la presa con {0} s de sobra", "You caught the target with {0} s to spare", "你追上了目标,还剩 {0} 秒", "Has atrapat la presa amb {0} s de marge"],
+["SE ESCAPÓ", "IT ESCAPED", "它逃跑了", "S'HA ESCAPAT"],
+["No la alcanzaste a tiempo", "You didn't catch it in time", "你没能及时追上", "No l'has atrapat a temps"],
+["¡TIEMPO!", "TIME!", "时间到!", "TEMPS!"],
+["Has recogido {0} monedas", "You collected {0} coins", "你收集了{0}枚金币", "Has recollit {0} monedes"],
+["Tu récord: {0} monedas", "Your record: {0} coins", "你的纪录:{0}枚金币", "El teu rècord: {0} monedes"],
+["Tu récord: {0}", "Your record: {0}", "你的纪录:{0}", "El teu rècord: {0}"],
+["Has aguantado {0}", "You lasted {0}", "你坚持了 {0}", "Has aguantat {0}"],
+["Ya habías superado el desafío de hoy. ¡Vuelve mañana!", "You already beat today's challenge. Come back tomorrow!", "你今天已经完成了挑战。明天再来吧!", "Ja havies superat el desafiament d'avui. Torna demà!"],
+["🏅 ¡Desafío diario superado! +{0} 🪙", "🏅 Daily challenge completed! +{0} 🪙", "🏅 每日挑战完成!+{0} 🪙", "🏅 Desafiament diari superat! +{0} 🪙"],
+["Para superar el desafío de hoy tienes que llegar el primero. ¡Inténtalo otra vez!", "To beat today's challenge you must finish first. Try again!", "要完成今天的挑战,你必须第一个到达终点。再试一次!", "Per superar el desafiament d'avui has d'arribar el primer. Torna-ho a provar!"],
+["Corre solo contra el fantasma de tu mejor carrera", "Race alone against the ghost of your best run", "单独与你最佳成绩的幽灵车比赛", "Corre sol contra el fantasma de la teva millor cursa"],
+["Cada pocos segundos sale el último coche. ¡Sé el último en pie!", "Every few seconds the last car is out. Be the last one standing!", "每隔几秒最后一名出局。成为最后的幸存者!", "Cada pocs segons surt l'últim cotxe. Sigues l'últim dempeus!"],
+["Alcanza al coche que huye antes de 90 segundos. ¡Usa el turbo!", "Catch the fleeing car within 90 seconds. Use the turbo!", "在90秒内追上逃跑的赛车。使用涡轮!", "Atrapa el cotxe que fuig abans de 90 segons. Fes servir el turbo!"],
+["60 segundos para recoger todas las monedas que puedas", "60 seconds to collect as many coins as you can", "60秒内尽可能多地收集金币", "60 segons per recollir totes les monedes que puguis"],
+["Sin meta: cada vez caen más rocas. Tienes 3 vidas", "No finish line: more and more rocks fall. You have 3 lives", "没有终点:落石越来越多。你有3条命", "Sense meta: cada cop cauen més roques. Tens 3 vides"],
+["Turbo infinito, muchas rocas y 3 rivales", "Infinite turbo, lots of rocks and 3 rivals", "无限涡轮、大量落石和3个对手", "Turbo infinit, moltes roques i 3 rivals"],
+["4 carreras seguidas ({0}) contra 5 rivales. Ganas puntos según tu posición", "4 races in a row ({0}) against 5 rivals. You earn points by position", "连续4场比赛({0}),对阵5个对手。按名次得分", "4 curses seguides ({0}) contra 5 rivals. Guanyes punts segons la teva posició"],
+["Carrera {0} de {1}", "Race {0} of {1}", "第{0}场,共{1}场", "Cursa {0} de {1}"],
+["Siguiente: {0}", "Next: {0}", "下一场:{0}", "Següent: {0}"],
+["🏆 ¡CAMPEÓN!", "🏆 CHAMPION!", "🏆 冠军!", "🏆 CAMPIÓ!"],
+["Campeonato terminado", "Championship finished", "锦标赛结束", "Campionat acabat"],
+["Has quedado {0}º", "You finished {0}th", "你获得第{0}名", "Has quedat {0}º"],
+["Otro campeonato", "Another championship", "再来一场锦标赛", "Un altre campionat"],
+["{0} pts", "{0} pts", "{0}分", "{0} pts"],
+["carrera de turbo contra 5 rivales", "turbo race against 5 rivals", "与5个对手的涡轮竞速", "cursa de turbo contra 5 rivals"],
+["carrera normal contra 5 rivales", "normal race against 5 rivals", "与5个对手的普通比赛", "cursa normal contra 5 rivals"],
+["Llega el primero para ganar +{0} 🪙 (una vez al día)", "Finish first to win +{0} 🪙 (once a day)", "获得第一名可赢得 +{0} 🪙(每天一次)", "Arriba el primer per guanyar +{0} 🪙 (un cop al dia)"],
+["✅ ¡Ya lo has superado hoy!", "✅ You already beat it today!", "✅ 你今天已经完成了!", "✅ Ja l'has superat avui!"],
+["Todavía no lo has superado hoy", "You haven't beaten it yet today", "你今天还没有完成", "Encara no l'has superat avui"],
+["Jugar", "Play", "开始", "Juga"],
+["Jugar otra vez", "Play again", "再玩一次", "Torna a jugar"],
+["{0} de {1} conseguidos", "{0} of {1} unlocked", "已获得 {0}/{1}", "{0} de {1} aconseguits"],
+["cada uno da monedas", "each one gives coins", "每个都奖励金币", "cadascun dóna monedes"],
+["listo", "done", "完成", "fet"],
+["Primera meta", "First finish", "首次到达终点", "Primera meta"],
+["Termina una carrera en un circuito", "Finish a race on a circuit", "在赛道上完成一场比赛", "Acaba una cursa en un circuit"],
+["Termina 10 carreras en circuito", "Finish 10 circuit races", "完成10场赛道比赛", "Acaba 10 curses en circuit"],
+["Campeón", "Champion", "冠军", "Campió"],
+["Llega primero contra otros coches", "Finish first against other cars", "在对手中第一个到达终点", "Arriba el primer contra altres cotxes"],
+["Rey de la pista", "King of the track", "赛道之王", "Rei de la pista"],
+["Llega primero 10 veces", "Finish first 10 times", "10次获得第一名", "Arriba el primer 10 vegades"],
+["Coleccionista", "Collector", "收藏家", "Col·leccionista"],
+["Recoge 50 monedas de la pista", "Collect 50 coins from the track", "在赛道上收集50枚金币", "Recull 50 monedes de la pista"],
+["Tesorero", "Treasurer", "财务官", "Tresorer"],
+["Recoge 300 monedas de la pista", "Collect 300 coins from the track", "在赛道上收集300枚金币", "Recull 300 monedes de la pista"],
+["Cazador de cajas", "Box hunter", "箱子猎人", "Caçador de caixes"],
+["Recoge 10 cajas amarillas", "Collect 10 yellow boxes", "收集10个黄色箱子", "Recull 10 caixes grogues"],
+["Almacén ambulante", "Walking warehouse", "移动仓库", "Magatzem ambulant"],
+["Recoge 50 cajas amarillas", "Collect 50 yellow boxes", "收集50个黄色箱子", "Recull 50 caixes grogues"],
+["Rayo justiciero", "Lightning justice", "正义闪电", "Llamp justicier"],
+["Usa el rayo 5 veces", "Use the lightning 5 times", "使用闪电5次", "Fes servir el llamp 5 vegades"],
+["A la carretera", "Hit the road", "上路吧", "A la carretera"],
+["Gana un nivel del solitario", "Win a single-player level", "赢得一个单人关卡", "Guanya un nivell de l'individual"],
+["Experto en rutas", "Route expert", "路线专家", "Expert en rutes"],
+["Gana 5 niveles distintos del solitario", "Win 5 different single-player levels", "赢得5个不同的单人关卡", "Guanya 5 nivells diferents de l'individual"],
+["Leyenda del asfalto", "Asphalt legend", "柏油路传奇", "Llegenda de l'asfalt"],
+["Gana los 9 niveles del solitario", "Win all 9 single-player levels", "赢得全部9个单人关卡", "Guanya els 9 nivells de l'individual"],
+["Intocable", "Untouchable", "无懈可击", "Intocable"],
+["Gana un nivel del solitario sin perder ninguna vida", "Win a single-player level without losing a life", "不丢任何生命赢得一个单人关卡", "Guanya un nivell de l'individual sense perdre cap vida"],
+["Viajero", "Traveler", "旅行者", "Viatger"],
+["Termina 5 circuitos distintos", "Finish 5 different circuits", "完成5条不同的赛道", "Acaba 5 circuits diferents"],
+["Trotamundos", "Globetrotter", "环球旅行家", "Trotamons"],
+["Termina 20 circuitos distintos", "Finish 20 different circuits", "完成20条不同的赛道", "Acaba 20 circuits diferents"],
+["Piloto de noche", "Night driver", "夜间车手", "Pilot de nit"],
+["Termina un circuito de noche", "Finish a night circuit", "完成一条夜间赛道", "Acaba un circuit de nit"],
+["Bajo la tormenta", "Under the storm", "风暴之下", "Sota la tempesta"],
+["Termina un circuito con tormenta", "Finish a circuit with a storm", "完成一条有风暴的赛道", "Acaba un circuit amb tempesta"],
+["Domador del fuego", "Fire tamer", "烈焰驯服者", "Domador del foc"],
+["Termina un circuito de fuego", "Finish a fire circuit", "完成一条烈焰赛道", "Acaba un circuit de foc"],
+["Contrarrelojista", "Time trialist", "计时赛选手", "Contrarellotgista"],
+["Consigue un récord en la contrarreloj", "Set a record in the time trial", "在计时赛中创造纪录", "Aconsegueix un rècord a la contrarellotge"],
+["Cazarrécords", "Record hunter", "纪录猎手", "Caçarècords"],
+["Consigue 5 récords distintos en la contrarreloj", "Set 5 different records in the time trial", "在计时赛中创造5个不同的纪录", "Aconsegueix 5 rècords diferents a la contrarellotge"],
+["Probador", "Tester", "尝鲜者", "Provador"],
+["Gana en 3 juegos distintos de \"Otros juegos\"", "Win 3 different games from \"More games\"", "在\"更多玩法\"中赢得3种不同玩法", "Guanya en 3 jocs diferents d'\"Altres jocs\""],
+["Todoterreno", "All-rounder", "全能选手", "Tot terreny"],
+["Gana en los 8 juegos de \"Otros juegos\"", "Win all 8 games in \"More games\"", "赢得\"更多玩法\"中的全部8种玩法", "Guanya en els 8 jocs d'\"Altres jocs\""],
+["Desafío superado", "Challenge completed", "挑战完成", "Desafiament superat"],
+["Supera un desafío diario", "Beat a daily challenge", "完成一次每日挑战", "Supera un desafiament diari"],
+["Constante", "Consistent", "坚持不懈", "Constant"],
+["Supera 7 desafíos diarios (en días distintos)", "Beat 7 daily challenges (on different days)", "完成7次每日挑战(在不同的日子)", "Supera 7 desafiaments diaris (en dies diferents)"],
+["De compras", "Shopping", "去购物", "De compres"],
+["Compra una pieza en la tienda del garaje", "Buy a part in the garage shop", "在车库商店购买一个零件", "Compra una peça a la botiga del garatge"],
+["🏅 Logro: {0}", "🏅 Achievement: {0}", "🏅 成就:{0}", "🏅 Assoliment: {0}"],
+["Aún no tienes récords. Prueba la Contrarreloj en Otros juegos.", "You have no records yet. Try the Time trial in More games.", "你还没有纪录。去\"更多玩法\"里试试计时赛吧。", "Encara no tens rècords. Prova la Contrarellotge a Altres jocs."],
+["Monedas", "Coins", "金币", "Monedes"],
+["Ahora suena: {0}", "Now playing: {0}", "正在播放:{0}", "Ara sona: {0}"],
+["música del juego", "game music", "游戏音乐", "música del joc"],
+["sin música", "no music", "无音乐", "sense música"],
+["tu canción: {0}", "your song: {0}", "你的歌曲:{0}", "la teva cançó: {0}"],
+["enlace de {0}", "link from {0}", "来自{0}的链接", "enllaç de {0}"],
+["Subir canción de mi ordenador", "Upload a song from my computer", "从电脑上传歌曲", "Puja una cançó del meu ordinador"],
+["Pegar enlace (Spotify, YouTube...)", "Paste a link (Spotify, YouTube...)", "粘贴链接(Spotify、YouTube等)", "Enganxa un enllaç (Spotify, YouTube...)"],
+["Música del juego", "Game music", "游戏音乐", "Música del joc"],
+["Sin música", "No music", "无音乐", "Sense música"],
+["Enlace de música", "Music link", "音乐链接", "Enllaç de música"],
+["En Spotify (o YouTube) busca la canción, pulsa Compartir → Copiar enlace y pégalo aquí", "In Spotify (or YouTube) find the song, press Share → Copy link and paste it here", "在Spotify(或YouTube)中找到歌曲,点击分享 → 复制链接,然后粘贴到这里", "A Spotify (o YouTube) busca la cançó, prem Comparteix → Copia l'enllaç i enganxa'l aquí"],
+["Poner", "Set", "设置", "Posa"],
+["Ese enlace no vale. Prueba con uno de Spotify, YouTube, SoundCloud o Apple Music.", "That link is not valid. Try one from Spotify, YouTube, SoundCloud or Apple Music.", "这个链接无效。请试试Spotify、YouTube、SoundCloud或Apple Music的链接。", "Aquest enllaç no val. Prova'n un de Spotify, YouTube, SoundCloud o Apple Music."],
+["Aparece un reproductor abajo a la izquierda: dale a ▶ y luego haz clic en el juego.", "A player appears at the bottom left: press ▶ and then click on the game.", "左下角会出现播放器:点击 ▶,然后点击游戏画面。", "Apareix un reproductor a baix a l'esquerra: prem ▶ i després fes clic al joc."],
+["Dale a ▶ y luego haz clic en el juego para volver a conducir", "Press ▶ and then click the game to drive again", "点击 ▶,然后点击游戏画面继续驾驶", "Prem ▶ i després fes clic al joc per tornar a conduir"],
+["Abrir en {0}", "Open in {0}", "在{0}中打开", "Obre a {0}"],
+["Ocultar", "Hide", "隐藏", "Amaga"],
+["Creando sala…", "Creating room…", "正在创建房间…", "Creant la sala…"],
+["Sin conexión", "No connection", "无网络连接", "Sense connexió"],
+["Mientras tanto puedes practicar este circuito solo.", "Meanwhile you can practice this circuit alone.", "在此期间你可以单独练习这条赛道。", "Mentrestant pots practicar aquest circuit tu sol."],
+["Jugar solo sin conexión", "Play alone offline", "离线单人游玩", "Juga sol sense connexió"],
+["Sala cerrada", "Room closed", "房间已关闭", "Sala tancada"],
+["Escribe el código que te ha dado tu amigo", "Type the code your friend gave you", "输入朋友给你的代码", "Escriu el codi que t'ha donat el teu amic"],
+["El código tiene 5 letras o números.", "The code has 5 letters or numbers.", "代码为5个字母或数字。", "El codi té 5 lletres o números."],
+["Entrar", "Enter", "进入", "Entra"],
+["CÓDIGO", "CODE", "代码", "CODI"],
+["Sala", "Room", "房间", "Sala"],
+["Pasa este código a tus amigos (máximo 8 jugadores)", "Give this code to your friends (up to 8 players)", "把这个代码发给朋友(最多8名玩家)", "Passa aquest codi als teus amics (màxim 8 jugadors)"],
+["Esperando a que el anfitrión empiece", "Waiting for the host to start", "等待房主开始", "Esperant que l'amfitrió comenci"],
+["Estás solo: saldrás con {0} coches del ordenador", "You are alone: you will start with {0} computer cars", "只有你一个人:你将与{0}辆电脑赛车一起出发", "Estàs sol: sortiràs amb {0} cotxes de l'ordinador"],
+["Estás solo: saldrás con {0} coche del ordenador", "You are alone: you will start with {0} computer car", "只有你一个人:你将与{0}辆电脑赛车一起出发", "Estàs sol: sortiràs amb {0} cotxe de l'ordinador"],
+["Empezar carrera", "Start race", "开始比赛", "Comença la cursa"],
+["Cambiar circuito", "Change circuit", "更换赛道", "Canvia de circuit"],
+["Estoy listo", "I'm ready", "我准备好了", "Estic a punt"],
+["Ya no estoy listo", "I'm not ready anymore", "我还没准备好", "Ja no estic a punt"],
+["No se ha podido conectar. Algunas redes (como la wifi de un instituto) bloquean este tipo de conexión: prueba con otra red o con los datos del móvil.", "Could not connect. Some networks (like a school wifi) block this kind of connection: try another network or mobile data.", "无法连接。有些网络(比如学校的wifi)会屏蔽这种连接:请换一个网络或使用手机流量。", "No s'ha pogut connectar. Algunes xarxes (com la wifi d'un institut) bloquegen aquest tipus de connexió: prova amb una altra xarxa o amb les dades del mòbil."],
+["No se ha podido cargar la librería de conexión (PeerJS). Comprueba tu conexión a internet.", "The connection library (PeerJS) could not be loaded. Check your internet connection.", "无法加载连接库(PeerJS)。请检查你的网络。", "No s'ha pogut carregar la llibreria de connexió (PeerJS). Comprova la teva connexió a internet."],
+["No existe ninguna sala con ese código. Revisa que esté bien escrito y que el anfitrión siga en la sala.", "No room exists with that code. Check it is spelled correctly and that the host is still in the room.", "没有这个代码的房间。请检查输入是否正确,以及房主是否还在房间里。", "No existeix cap sala amb aquest codi. Revisa que estigui ben escrit i que l'amfitrió encara sigui a la sala."],
+["La carrera ya ha empezado. Espera a que termine.", "The race has already started. Wait for it to finish.", "比赛已经开始。请等它结束。", "La cursa ja ha començat. Espera que acabi."],
+["La sala está llena (máximo 8 jugadores).", "The room is full (up to 8 players).", "房间已满(最多8名玩家)。", "La sala és plena (màxim 8 jugadors)."],
+["El anfitrión ha cerrado la sala o se ha perdido la conexión.", "The host closed the room or the connection was lost.", "房主关闭了房间,或者连接已断开。", "L'amfitrió ha tancat la sala o s'ha perdut la connexió."],
+["🛡️ Escudo", "🛡️ Shield", "🛡️ 护盾", "🛡️ Escut"],
+["🚀 Turbo extra", "🚀 Extra turbo", "🚀 额外涡轮", "🚀 Turbo extra"],
+["⚡ Rayo", "⚡ Lightning", "⚡ 闪电", "⚡ Llamp"],
+["pulsa E", "press E", "按E", "prem E"],
+["⚡ ¡Te han frenado!", "⚡ You've been slowed down!", "⚡ 你被减速了!", "⚡ T'han frenat!"],
+["OBJETO", "ITEM", "道具", "OBJECTE"],
+["TURBO", "TURBO", "涡轮", "TURBO"],
+["Sonido (M)", "Sound (M)", "声音 (M)", "So (M)"],
+["Idioma", "Language", "语言", "Idioma"],
+["Bloqueado", "Locked", "已锁定", "Bloquejat"],
+["Próximamente", "Coming soon", "即将推出", "Properament"],
+["versión {0} · {1}", "version {0}", "版本 {0}", "versió {0}"],
+["Nombre del piloto", "Driver name", "车手名字", "Nom del pilot"],
+["Cuesta {0} monedas", "Costs {0} coins", "需要 {0} 枚金币", "Costa {0} monedes"],
+["Te faltan {0} 🪙 para comprarlo (cuesta {1}). ¡Sigue corriendo!", "You need {0} 🪙 more to buy it (costs {1}). Keep racing!", "你还差 {0} 🪙 才能购买(售价 {1})。继续比赛吧!", "Et falten {0} 🪙 per comprar-ho (costa {1}). Continua corrent!"],
+["¡Comprado! 🎉", "Bought! 🎉", "购买成功!🎉", "Comprat! 🎉"],
+["🪙 {0} monedas", "🪙 {0} coins", "🪙 {0} 枚金币", "🪙 {0} monedes"],
+["Modelo de coche", "Car model", "车型", "Model de cotxe"],
+["Velocidad", "Speed", "速度", "Velocitat"],
+["Aceleración", "Acceleration", "加速", "Acceleració"],
+["Giro", "Handling", "转向", "Gir"],
+["Agarre", "Grip", "抓地力", "Adherència"],
+["Color de la carrocería", "Body color", "车身颜色", "Color de la carrosseria"],
+["Ruedas", "Wheels", "轮子", "Rodes"],
+["Color de las llantas", "Rim color", "轮毂颜色", "Color de les llantes"],
+["Color del turbo", "Turbo color", "涡轮颜色", "Color del turbo"],
+["Estilo del turbo", "Turbo style", "涡轮样式", "Estil del turbo"],
+["Alerón", "Spoiler", "尾翼", "Aleró"],
+["Volver al menú", "Back to menu", "返回菜单", "Tornar al menú"],
+["Equilibrado", "Balanced", "均衡型", "Equilibrat"],
+["Veloz", "Fast", "高速型", "Veloç"],
+["Ágil", "Agile", "灵活型", "Àgil"],
+["Estable", "Stable", "稳定型", "Estable"],
+["Superdeportivo", "Supercar", "超级跑车", "Superesportiu"],
+["Hiperdeportivo", "Hypercar", "极速跑车", "Hiperesportiu"],
+["Berlina", "Sedan", "轿车", "Berlina"],
+["Eléctrico", "Electric", "电动车", "Elèctric"],
+["Clásicas", "Classic", "经典", "Clàssiques"],
+["Deportivas", "Sport", "运动", "Esportives"],
+["Anchas", "Wide", "宽胎", "Amples"],
+["Llama", "Flame", "火焰", "Flama"],
+["Doble", "Double", "双焰", "Doble"],
+["Estela", "Trail", "尾迹", "Estela"],
+["Sin alerón", "No spoiler", "无尾翼", "Sense aleró"],
+["Pequeño", "Small", "小", "Petit"],
+["Grande", "Large", "大", "Gran"],
+["Radios", "Spokes", "辐条", "Radis"],
+["Turbina", "Turbine", "涡轮盘", "Turbina"],
+["Gigantes", "Giant", "巨型", "Gegants"],
+["Rayos", "Bolts", "闪电", "Llamps"],
+["Cometa", "Comet", "彗星", "Cometa"],
+["Chispas", "Sparks", "火花", "Espurnes"],
+["Bueno en todo. Una buena elección para empezar.", "Good at everything. A great choice to start with.", "样样都好。入门的好选择。", "Bo en tot. Una bona elecció per començar."],
+["El más rápido en las rectas, pero derrapa y gira peor.", "The fastest on straights, but it drifts and turns worse.", "直道上最快,但容易侧滑,转向较差。", "El més ràpid a les rectes, però derrapa i gira pitjor."],
+["Arranca enseguida y gira muy bien, pero es más lento.", "Accelerates quickly and turns very well, but it is slower.", "起步很快,转向灵活,但速度较慢。", "Arrenca de seguida i gira molt bé, però és més lent."],
+["Muy pegado al suelo: ideal para la nieve y las curvas.", "Very glued to the ground: ideal for snow and corners.", "紧贴地面:非常适合雪地和弯道。", "Molt enganxat a terra: ideal per a la neu i les corbes."],
+["Bajo y potente: rápido y con buena aceleración, pero exige manejarlo bien.", "Low and powerful: fast with good acceleration, but it demands good driving.", "低趴而强劲:速度快、加速好,但需要熟练操控。", "Baix i potent: ràpid i amb bona acceleració, però exigeix saber-lo conduir."],
+["El más extremo: velocidad brutal, pero casi no agarra. Solo para expertos.", "The most extreme: brutal speed, but almost no grip. Experts only.", "最极端:速度惊人,但几乎没有抓地力。仅限高手。", "El més extrem: velocitat bestial, però gairebé no s'agafa. Només per a experts."],
+["Cómodo y seguro: agarra bien, aunque no es de los más rápidos.", "Comfortable and safe: good grip, though not among the fastest.", "舒适安全:抓地力好,但不是最快的。", "Còmode i segur: s'agafa bé, tot i que no és dels més ràpids."],
+["Silencioso y con una aceleración de vértigo, aunque llega a menos velocidad.", "Silent with dizzying acceleration, though its top speed is lower.", "安静且加速惊人,但最高速度较低。", "Silenciós i amb una acceleració vertiginosa, tot i que arriba a menys velocitat."]
+];
+
+// Palabras sueltas que se traducen aunque estén dentro de otra frase (nombres de circuitos, etc.)
+const NOMBRES_IDIOMA = ['Ruta del desierto', 'Paso de montaña', 'Ruta nevada', 'Ruta urbana', 'Ruta nocturna', 'Ruta de tormenta', 'Ruta lluviosa', 'Ruta de fuego',
+  'Lago helado', 'Desierto', 'Montaña', 'Nieve', 'Autopista', 'Dunas', 'Sierra', 'Urbano', 'Noche', 'Tormenta', 'Lluvia', 'Fuego',
+  'Fácil', 'Medio', 'Difícil', 'Experto', '(punta a punta)', '(anfitrión)', '✔ listo'];
+
+let idiomaActual = 'es';
+let tablas = null; // por idioma: { exacto: Map, plantillas: [...], nombres: RegExp, mapaNombres: Map }
+const cache = {};
+
+function leerGuardado() {
+  try { const g = localStorage.getItem(CLAVE_IDIOMA); if (g && IDIOMAS.some(i => i.codigo === g)) return g; } catch (e) { /* sin guardado */ }
+  const n = typeof navigator !== 'undefined' && navigator.language ? navigator.language.toLowerCase() : 'es';
+  return IDIOMAS.find(i => n.startsWith(i.codigo)) ? n.slice(0, 2) : 'es';
+}
+
+const escaparRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function prepararIdioma(c) {
+  if (cache[c]) return cache[c];
+  const k = POSICION[c], exacto = new Map(), plantillas = [];
+  for (const fila of FILAS_IDIOMA) {
+    const es = fila[0], tr = fila[k];
+    if (!/\{\d+\}/.test(es)) { exacto.set(es, tr); continue; }
+    const indices = [];
+    const trozos = es.split(/\{(\d+)\}/);
+    let re = '^';
+    trozos.forEach((t, i) => { if (i % 2) { indices.push(Number(t)); re += '(.+?)'; } else re += escaparRe(t); });
+    plantillas.push({ re: new RegExp(re + '$', 'u'), indices, tr, largo: es.replace(/\{\d+\}/g, '').length });
+  }
+  plantillas.sort((a, b) => b.largo - a.largo); // primero las más específicas
+  const mapaNombres = new Map();
+  for (const n of NOMBRES_IDIOMA) if (exacto.has(n)) mapaNombres.set(n, exacto.get(n));
+  const claves = [...mapaNombres.keys()].sort((a, b) => b.length - a.length).map(escaparRe);
+  const nombres = new RegExp('(?<![\\p{L}\\p{N}])(?:' + claves.join('|') + ')(?![\\p{L}\\p{N}])', 'gu');
+  return (cache[c] = { exacto, plantillas, nombres, mapaNombres });
+}
+
+function nucleo(s, tabla) {
+  if (!s) return s;
+  if (tabla.exacto.has(s)) return tabla.exacto.get(s);
+  for (const p of tabla.plantillas) {
+    const r = s.match(p.re);
+    if (!r) continue;
+    const grupos = {};
+    p.indices.forEach((n, i) => { grupos[n] = nucleo(r[i + 1].trim(), tabla); });
+    return p.tr.replace(/\{(\d+)\}/g, (m, n) => grupos[n]);
+  }
+  // adornos al final: "Desierto  🏆 01:23", "Desafío diario  ✅", "Radios 🔒 150🪙", "Velocidad  ★★★"
+  const a = s.match(/^(.*?\p{L}.*?)(\s+(?:🏆|✅|🔒|★)[\s\S]*)$/u);
+  if (a) return nucleo(a[1], tabla) + a[2];
+  if (s.includes(' · ')) return s.split(' · ').map(x => nucleo(x.trim(), tabla)).join(' · ');
+  return s.replace(tabla.nombres, m => tabla.mapaNombres.get(m));
+}
+
+// Traduce un texto suelto
+function T(texto) {
+  if (idiomaActual === 'es' || typeof texto !== 'string' || !texto) return texto;
+  const m = texto.match(/^(\s*)([\s\S]*?)(\s*)$/);
+  if (!m[2]) return texto;
+  return m[1] + nucleo(m[2], prepararIdioma(idiomaActual)) + m[3];
+}
+
+// Traduce un trozo de HTML: solo el texto que hay entre las etiquetas
+function THtml(html) {
+  if (idiomaActual === 'es' || typeof html !== 'string') return html;
+  return ('>' + html + '<').replace(/>([^<>]+)</g, (m, t) => '>' + T(t) + '<').slice(1, -1);
+}
+
+const idioma = () => idiomaActual;
+
+// Textos fijos de index.html y botones de la pantalla
+function aplicarFijos() {
+  if (typeof document === 'undefined') return;
+  try {
+    document.documentElement.lang = idiomaActual;
+    document.querySelectorAll('#tactil .t').forEach(b => { if (!b.dataset.es) b.dataset.es = b.textContent; b.textContent = T(b.dataset.es); });
+    const s = document.getElementById('sonido-btn');
+    if (s) s.title = T('Sonido (M)');
+  } catch (e) { /* entorno sin DOM completo */ }
+}
+
+function ponerIdioma(c) {
+  idiomaActual = IDIOMAS.some(i => i.codigo === c) ? c : 'es';
+  try { localStorage.setItem(CLAVE_IDIOMA, idiomaActual); } catch (e) { /* sin guardado */ }
+  aplicarFijos();
+}
+
+// Botón 🌐 arriba a la derecha con la lista de idiomas. alCambiar: qué hacer al elegir uno (volver a pintar la pantalla).
+function crearSelectorIdioma(alCambiar) {
+  idiomaActual = leerGuardado();
+  const boton = document.createElement('button');
+  boton.id = 'idioma-btn';
+  boton.textContent = '🌐';
+  const lista = document.createElement('div');
+  lista.id = 'idioma-lista';
+  lista.style.display = 'none';
+  const pintar = () => {
+    boton.title = T('Idioma') + ' / Language';
+    lista.innerHTML = '';
+    for (const i of IDIOMAS) {
+      const b = document.createElement('button');
+      b.textContent = (i.codigo === idiomaActual ? '✔ ' : '') + i.nombre;
+      b.onclick = () => { ponerIdioma(i.codigo); lista.style.display = 'none'; pintar(); alCambiar(); };
+      lista.appendChild(b);
+    }
+  };
+  boton.onclick = e => { lista.style.display = lista.style.display === 'none' ? 'flex' : 'none'; if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur(); };
+  pintar();
+  aplicarFijos();
+  document.body.appendChild(boton);
+  document.body.appendChild(lista);
+}
+
 // ===== js/ui/sonido.js =====
 // Sonido: efectos y música. Todo se genera con código (Web Audio), sin archivos de audio.
 // La música puede ser: la del juego (generada), una canción subida desde tu ordenador
@@ -1314,9 +1775,9 @@ class Sonido {
     const r = enlaceAReproductor(enlace);
     const caja = document.getElementById('reproductor');
     if (!r || !caja) return false;
-    caja.innerHTML = '<button id="cerrar-rep" title="Ocultar">✕</button>' +
+    caja.innerHTML = '<button id="cerrar-rep" title="' + T('Ocultar') + '">✕</button>' +
       '<iframe src="' + r.url + '" height="' + r.alto + '" allow="autoplay; encrypted-media; clipboard-write; fullscreen" loading="lazy"></iframe>' +
-      '<small>Dale a ▶ y luego haz clic en el juego para volver a conducir · <a href="' + String(enlace).replace(/"/g, '') + '" target="_blank" rel="noopener" style="color:#ffd23f">Abrir en ' + r.app + '</a></small>';
+      THtml('<small><span>Dale a ▶ y luego haz clic en el juego para volver a conducir</span> · <a href="' + String(enlace).replace(/"/g, '') + '" target="_blank" rel="noopener" style="color:#ffd23f">Abrir en ' + r.app + '</a></small>');
     caja.style.display = 'block';
     document.getElementById('cerrar-rep').onclick = () => { caja.style.display = 'none'; };
     return r.app;
@@ -2067,30 +2528,40 @@ function actualizarHud(d) {
   $('vel').textContent = Math.round(d.kmh) + ' km/h';
   $('turbo-barra').style.width = d.turbo * 100 + '%';
   $('coche-ico').style.left = (d.dist / d.meta) * 100 + '%';
-  $('faltan').textContent = 'Faltan ' + Math.max(0, Math.round(d.meta - d.dist)) + ' m';
+  $('faltan').textContent = T('Faltan ' + Math.max(0, Math.round(d.meta - d.dist)) + ' m');
 }
 
 // botones: [{ texto, alClick, desactivado }]. Los desactivados dicen "Próximamente".
+let ultimoMensaje = null; // el último mensaje (en español) para volver a pintarlo si cambia el idioma
 function mostrarMensaje(html, botones = []) {
+  ultimoMensaje = { html, botones };
   const el = $('mensaje');
-  el.innerHTML = html;
+  el.innerHTML = THtml(html);
   for (const b of botones) {
     const btn = document.createElement('button');
-    if (b.desactivado) { btn.disabled = true; btn.textContent = b.texto + ' (' + (b.etiqueta || 'Próximamente') + ')'; }
-    else { btn.textContent = b.texto; btn.onclick = b.alClick; }
+    if (b.desactivado) { btn.disabled = true; btn.textContent = T(b.texto) + ' (' + T(b.etiqueta || 'Próximamente') + ')'; }
+    else { btn.textContent = T(b.texto); btn.onclick = b.alClick; }
     el.appendChild(btn);
   }
   el.style.display = 'flex';
   document.body.classList.add('mensaje'); // mientras hay un mensaje, los botones táctiles se esconden
 }
 
+// Al cambiar de idioma: vuelve a pintar el mensaje que se ve (si tiene un campo de texto no se toca, para no borrar lo escrito)
+function retraducirMensaje() {
+  const el = $('mensaje');
+  if (!ultimoMensaje || el.style.display === 'none' || (el.querySelector && el.querySelector('input'))) return;
+  mostrarMensaje(ultimoMensaje.html, ultimoMensaje.botones);
+}
+
 function ocultarMensaje() {
+  ultimoMensaje = null;
   $('mensaje').style.display = 'none';
   document.body.classList.remove('mensaje');
 }
 
 // Objeto que llevas (vacío = ninguno)
-function mostrarObjeto(texto) { $('objeto').textContent = texto; }
+function mostrarObjeto(texto) { $('objeto').textContent = T(texto); }
 
 // Monedas que tienes (arriba a la izquierda)
 function mostrarMonedas(n) { $('monedas').textContent = '🪙 ' + n; }
@@ -2098,7 +2569,7 @@ function mostrarMonedas(n) { $('monedas').textContent = '🪙 ' + n; }
 // Aviso corto en pantalla (se borra solo)
 let temporizadorAlerta = null;
 function mostrarAlerta(texto, ms = 2000) {
-  $('alerta').textContent = texto;
+  $('alerta').textContent = T(texto);
   clearTimeout(temporizadorAlerta);
   temporizadorAlerta = setTimeout(() => { $('alerta').textContent = ''; }, ms);
 }
@@ -2106,7 +2577,7 @@ function mostrarAlerta(texto, ms = 2000) {
 // Marcador de las carreras en circuito
 function actualizarHudCarrera(d) {
   $('tiempo').textContent = formatoTiempo(d.tiempo);
-  $('carrera').textContent = d.texto || ('Vuelta ' + d.vuelta + '/' + d.vueltas + ' · ' + d.pos + 'º/' + d.total);
+  $('carrera').textContent = T(d.texto || ('Vuelta ' + d.vuelta + '/' + d.vueltas + ' · ' + d.pos + 'º/' + d.total));
   $('vel').textContent = Math.round(d.kmh) + ' km/h';
   $('turbo-barra').style.width = d.turbo * 100 + '%';
 }
@@ -3732,7 +4203,7 @@ class Carrera {
 const el = (tag, clase, texto) => {
   const e = document.createElement(tag);
   if (clase) e.className = clase;
-  if (texto) e.textContent = texto;
+  if (texto) e.textContent = T(texto);
   return e;
 };
 
@@ -3791,6 +4262,7 @@ class Garaje {
   }
 
   abrirEditor(volver) {
+    this.volverActual = volver; // (para volver a pintar el garaje si se cambia de idioma)
     this.pers = cargarPers();
     this.reconstruir();
     this.editando = true;
@@ -3801,7 +4273,7 @@ class Garaje {
     p.append(el('h2', '', 'Garaje'));
     const saldo = el('div', 'saldo');
     const aviso = el('div', 'aviso');
-    const verSaldo = () => { saldo.textContent = '🪙 ' + totalMonedas() + ' monedas'; };
+    const verSaldo = () => { saldo.textContent = T('🪙 ' + totalMonedas() + ' monedas'); };
     verSaldo();
     p.append(saldo, aviso);
 
@@ -3828,16 +4300,16 @@ class Garaje {
           const cerrado = !estaDesbloqueado(clave, v);
           b.classList.toggle('bloq', cerrado);
           if (esColor) b.textContent = cerrado ? '🔒' : '';
-          else b.textContent = ETIQUETAS[v] + (cerrado ? ' 🔒 ' + precio + '🪙' : '');
-          b.title = cerrado ? 'Cuesta ' + precio + ' monedas' : '';
+          else b.textContent = T(ETIQUETAS[v]) + (cerrado ? ' 🔒 ' + precio + '🪙' : '');
+          b.title = cerrado ? T('Cuesta ' + precio + ' monedas') : '';
         };
         if (precio) ponerCandado();
         b.onclick = () => {
           if (!estaDesbloqueado(clave, v)) { // comprar
             const r = comprar(clave, v);
-            if (!r.ok) { aviso.textContent = 'Te faltan ' + r.falta + ' 🪙 para comprarlo (cuesta ' + precio + '). ¡Sigue corriendo!'; return; }
+            if (!r.ok) { aviso.textContent = T('Te faltan ' + r.falta + ' 🪙 para comprarlo (cuesta ' + precio + '). ¡Sigue corriendo!'); return; }
             contarLogro('compras');
-            aviso.textContent = '¡Comprado! 🎉';
+            aviso.textContent = T('¡Comprado! 🎉');
             ponerCandado();
             verSaldo();
           } else aviso.textContent = '';
@@ -3853,7 +4325,7 @@ class Garaje {
       const C = COCHES[this.pers.coche] || COCHES.equilibrado, e = n => '★'.repeat(n) + '☆'.repeat(5 - n);
       ficha.innerHTML = '';
       ficha.append(el('div', '', C.desc));
-      ['Velocidad', 'Aceleración', 'Giro', 'Agarre'].forEach((t, k) => ficha.append(el('div', '', t + '  ' + e(C.pts[k]))));
+      ['Velocidad', 'Aceleración', 'Giro', 'Agarre'].forEach((t, k) => ficha.append(el('div', '', T(t) + '  ' + e(C.pts[k]))));
     };
     verFicha();
     p.append(ficha);
@@ -3893,6 +4365,7 @@ document.body.prepend(renderer.domElement);
 
 const camara = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 400);
 const garaje = new Garaje(renderer); // también hace de fondo del menú
+crearSelectorIdioma(() => { retraducirMensaje(); if (garaje.volverActual && garaje.editando) garaje.abrirEditor(garaje.volverActual); });
 let partida = null, carrera = null, sala = null;
 let modoJuego = ''; // '' = normal · si no, el juego de "Otros juegos" que se está eligiendo (contrarreloj, eliminacion...)
 let campeonato = null; // el campeonato en marcha: { dif, i, puntos }
@@ -3920,7 +4393,7 @@ function pantallaInicio() {
   cerrarSala();
   modoJuego = '';
   aMenu();
-  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 20 · salir te lleva a elegir mapa, también en salas</p>', [
+  mostrarMensaje('<h1>SPEED RUSH</h1><p style="font-size:14px;opacity:.65">versión 21 · idiomas</p>', [
     { texto: 'Menú', alClick: menuLista },
   ]);
 }
@@ -4302,7 +4775,7 @@ function menuUnirse(aviso = '') {
   const campo = document.createElement('input');
   campo.id = 'codigo';
   campo.maxLength = 5;
-  campo.placeholder = 'CÓDIGO';
+  campo.placeholder = T('CÓDIGO');
   campo.autocomplete = 'off';
   campo.oninput = () => { campo.value = campo.value.toUpperCase(); };
   campo.onkeydown = e => { if (e.key === 'Enter') unirse(); };
